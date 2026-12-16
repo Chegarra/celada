@@ -42,6 +42,8 @@ Todas las decisiones tomadas en el diseño de Celada, con su motivo. Las decisio
 | SQLAlchemy asíncrono, Alembic, structlog y pytest-socket | Nada bloqueante, esquema versionado, logs útiles y tests sin Internet | `CONTRIBUTING.md` |
 | Excepciones de ruff **por archivo**: tests sin docstring en funciones (su nombre dice qué prueban) y con `assert`; script del backlog con textos largos | Exigirlo no aportaba claridad | `pyproject.toml` y `CONTRIBUTING.md` |
 | Logs: un **filtro único** para los propios y los de librerías; sin log de accesos de uvicorn ni detalle de `httpcore` | Ambos registrarían IPs de clientes, queries o cookies dentro del mensaje | `app/logs.py` |
+| La aplicación se crea con una **factoría** (`create_app`), sin instancia global | Importar un módulo no debe crear nada ni leer la configuración | `app/main.py` |
+| Errores con `type: about:blank` y título y detalle en español | Basta con el código HTTP mientras no haya errores propios que distinguir | `app/api/errors.py` |
 | Código en **inglés**; comentarios, documentación y textos en **español** | Convención profesional y público hispanohablante | `AGENTS.md` |
 
 ## Gestión

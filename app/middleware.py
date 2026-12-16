@@ -26,5 +26,9 @@ class RequestIdMiddleware:
         if scope["type"] != "http":
             await self.app(scope, receive, send)
             return
-        with structlog.contextvars.bound_contextvars(request_id=uuid4().hex):
-            await self.app(scope, receive, send)
+        tokens = structlog.contextvars.bind_contextvars(request_id=uuid4().hex)
+        await self.app(scope, receive, send)
+        # Sin `finally` a propósito: si la petición lanza una excepción, quien la
+        # registra está fuera de este middleware y necesita el identificador. La
+        # siguiente petición lo sustituye.
+        structlog.contextvars.reset_contextvars(**tokens)

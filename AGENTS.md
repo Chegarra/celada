@@ -31,7 +31,7 @@ cp .env.example .env                      # credenciales locales (una vez; .env 
 uv sync                                   # instalar Python 3.15 y dependencias
 docker compose up -d db                   # PostgreSQL para desarrollo y tests de integración
 uv run pre-commit install                 # activar los ganchos de Git (una vez)
-uv run uvicorn app.main:app --reload      # arrancar en local (http://127.0.0.1:8000)
+uv run uvicorn app.main:create_app --factory --reload   # arrancar en local (http://127.0.0.1:8000)
 uv run alembic upgrade head               # aplicar migraciones de la base de datos
 uv run pytest                             # tests con cobertura
 uv run ruff check . && uv run ruff format --check .   # lint y formato

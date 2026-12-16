@@ -59,6 +59,7 @@ convention = "google"
 [tool.mypy]
 python_version = "3.15"
 strict = true
+plugins = ["pydantic.mypy"]
 files = ["app", "tests", "scripts"]
 
 [tool.pytest.ini_options]

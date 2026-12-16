@@ -37,3 +37,44 @@ dev = [
     "respx>=0.23.1",
     "ruff>=0.17.7",
 ]
+
+[tool.ruff]
+line-length = 88
+
+[tool.ruff.lint]
+# Las reglas de CONTRIBUTING.md, sección 2.
+select = ["E", "W", "F", "I", "N", "D", "UP", "B", "S", "SIM", "C4", "PT", "ASYNC", "RUF"]
+
+[tool.ruff.lint.pydocstyle]
+convention = "google"
+
+[tool.ruff.lint.per-file-ignores]
+# En los tests el nombre (test_<qué>_<condición>_<resultado>) explica qué se
+# comprueba, así que las funciones no exigen docstring. pytest necesita `assert`.
+"tests/**" = ["D102", "D103", "S101"]
+# Script de un solo uso que creó las issues: son textos largos copiados tal cual
+# en GitHub, con el signo menos tipográfico.
+"scripts/crear_backlog.py" = ["D102", "D103", "D107", "E501", "RUF001"]
+
+[tool.mypy]
+python_version = "3.15"
+strict = true
+files = ["app", "tests", "scripts"]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+# La red está bloqueada en todos los tests. Los sockets Unix se permiten porque
+# el bucle de eventos de asyncio los usa internamente.
+addopts = [
+    "--strict-config",
+    "--strict-markers",
+    "--disable-socket",
+    "--allow-unix-socket",
+    "--cov=app",
+    "--cov-branch",
+    "--cov-report=term-missing",
+]
+asyncio_default_fixture_loop_scope = "function"
+
+[tool.coverage.report]
+fail_under = 85

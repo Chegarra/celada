@@ -1,0 +1,26 @@
+# ruff y mypy se ejecutan con uv para usar las mismas versiones que uv.lock.
+repos:
+  - repo: local
+    hooks:
+      - id: ruff-check
+        name: ruff (lint)
+        entry: uv run --locked ruff check --fix --force-exclude
+        language: system
+        types_or: [python, pyi]
+      - id: ruff-format
+        name: ruff (formato)
+        entry: uv run --locked ruff format --force-exclude
+        language: system
+        types_or: [python, pyi]
+      - id: mypy
+        name: mypy (tipos)
+        entry: uv run --locked mypy
+        language: system
+        types_or: [python, pyi, toml]
+        # Analiza el proyecto entero: un cambio puede romper tipos en otro archivo.
+        pass_filenames: false
+
+  - repo: https://github.com/gitleaks/gitleaks
+    rev: v8.30.1
+    hooks:
+      - id: gitleaks

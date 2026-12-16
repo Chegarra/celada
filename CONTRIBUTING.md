@@ -24,6 +24,7 @@ uv run pytest                 # comprueba que todo funciona
 
 - **PEP 257** con **estilo Google**, en español.
 - Obligatorios en módulos, clases y funciones públicas. En funciones privadas, solo si no son evidentes.
+- **Excepción en `tests/`:** las funciones no necesitan docstring porque el nombre (`test_<qué>_<condición>_<resultado>`, sección 7) debe bastar para saber qué se prueba. Si no basta, se mejora el nombre o se añade un docstring. Los módulos de tests sí lo llevan.
 - Explican **qué hace y por qué**, no repiten el código. Incluyen `Args`, `Returns` y `Raises` cuando aplica.
 
 ```python

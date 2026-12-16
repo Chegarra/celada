@@ -41,6 +41,7 @@ Todas las decisiones tomadas en el diseño de Celada, con su motivo. Las decisio
 | **Topes de nota**, bonus sin puntos y **calibración** con Mozilla HTTP Observatory | Que la nota refleje el riesgo real | [ADR 0011](adr/0011-puntuacion-topes-y-bonus.md) |
 | SQLAlchemy asíncrono, Alembic, structlog y pytest-socket | Nada bloqueante, esquema versionado, logs útiles y tests sin Internet | `CONTRIBUTING.md` |
 | Excepciones de ruff **por archivo**: tests sin docstring en funciones (su nombre dice qué prueban) y con `assert`; script del backlog con textos largos | Exigirlo no aportaba claridad | `pyproject.toml` y `CONTRIBUTING.md` |
+| Logs: un **filtro único** para los propios y los de librerías; sin log de accesos de uvicorn ni detalle de `httpcore` | Ambos registrarían IPs de clientes, queries o cookies dentro del mensaje | `app/logs.py` |
 | Código en **inglés**; comentarios, documentación y textos en **español** | Convención profesional y público hispanohablante | `AGENTS.md` |
 
 ## Gestión

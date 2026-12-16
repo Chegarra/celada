@@ -1,0 +1,70 @@
+# Registro de decisiones
+
+Todas las decisiones tomadas en el diseño de Celada, con su motivo. Las decisiones técnicas importantes tienen su propio **ADR** (*Architecture Decision Record*) en [`docs/adr/`](adr/), con el contexto, las opciones valoradas y las consecuencias.
+
+**Cómo se mantiene:** cada decisión nueva se añade a esta tabla. Si es técnica y relevante, se escribe también un ADR. Un ADR aceptado no se edita: si la decisión cambia, se escribe uno nuevo que lo sustituye, y aquí se indica qué sustituye a qué. Así queda el historial completo, incluidas las propuestas iniciales que se descartaron.
+
+## Producto
+
+| Decisión | Motivo | Detalle |
+| --- | --- | --- |
+| El proyecto se llama **Celada** | Ver «Por qué Celada» más abajo | — |
+| **Kodix es el escaparate**, no el nombre del proyecto | Kodix publica muchos proyectos; cada uno tiene identidad propia | — |
+| Proyecto **personal y no comercial**, diseñado como si fuera público | Lo verán reclutadores y responsables técnicos; si tiene futuro, la base debe servir | Especificación, 1 |
+| Análisis con **las peticiones GET necesarias** (máximo 12) en lugar de «una sola» | Comprobar que `http://` redirige a `https://` exige una segunda petición | Especificación, 6.3 |
+| **Página interactiva** con JavaScript propio *(sustituye a «sin JavaScript»)* | Interactividad sin renunciar a una CSP estricta | [ADR 0008](adr/0008-pagina-interactiva-con-csp-estricta.md) |
+| **Exportación** en HTML, JSON y PDF | Que el informe se pueda guardar y compartir | Especificación, 4.2 |
+| PDF **generado en el navegador** | El servidor no procesa contenido de terceros con un motor de renderizado | [ADR 0005](adr/0005-pdf-generado-en-el-navegador.md) |
+| **Correcciones listas para copiar**, enlace permanente, evolución e insignia | Más útil para pymes y más fácil de compartir | Especificación, 2 |
+
+## Seguridad
+
+| Decisión | Motivo | Detalle |
+| --- | --- | --- |
+| **Conectar a la IP ya validada**, con `Host` y SNI correctos | Evita el DNS rebinding | [ADR 0002](adr/0002-conexion-a-la-ip-validada.md) |
+| Validar **todas** las IPs del DNS, incluidas NAT64, 6to4, Teredo y formatos numéricos raros | Un atacante puede mezclar IPs públicas y privadas o disfrazarlas | Especificación, 6.1 y 6.2 |
+| `trust_env=False` en httpx | Las variables de proxy del entorno no deben saltarse la protección | Especificación, 6.2 |
+| **Límites por IP y por destino**, y caché de 5 minutos | Evitar que el servicio se use contra webs ajenas, aunque no sea comercial | [ADR 0010](adr/0010-limites-por-destino-y-cache.md) |
+| URL guardada **sin query**, sin IPs de clientes, **retención de 90 días** con borrado automático opcional | Privacidad | [ADR 0009](adr/0009-privacidad-y-retencion.md) |
+| Ejecución **en el PC, solo en `127.0.0.1`**, sin exposición pública; demo opcional en VPS | Un fallo de SSRF daría acceso a la red de casa | [ADR 0004](adr/0004-ejecucion-local-sin-exposicion.md) |
+| Privilegios de Docker: rootless o riesgo asumido | El grupo `docker` equivale a root | [ADR 0006](adr/0006-privilegios-de-docker.md) *(pendiente)* |
+| **Modelo de amenazas** de una página | Demostrar que la seguridad se ha pensado, no solo programado | Especificación, 6.10 |
+| gitleaks, pip-audit, Dependabot y Trivy | Cuidar la cadena de suministro del propio proyecto | Especificación, 6.9 |
+
+## Técnicas
+
+| Decisión | Motivo | Detalle |
+| --- | --- | --- |
+| **PostgreSQL** *(sustituye a SQLite)* | Estándar profesional, mínimo privilegio y aislamiento de red | [ADR 0001](adr/0001-postgresql-en-lugar-de-sqlite.md) |
+| **Python 3.15 con uv**, sin tocar el Python del sistema | Versión estable actual; mismas versiones en PC, CI e imagen | [ADR 0007](adr/0007-python-3-15-con-uv.md) |
+| **`422`** para entradas no válidas y **`403`** para destinos bloqueados *(sustituye a `400`)* | Coherencia con HTTP y con FastAPI | [ADR 0003](adr/0003-codigos-422-y-403.md) |
+| **Topes de nota**, bonus sin puntos y **calibración** con Mozilla HTTP Observatory | Que la nota refleje el riesgo real | [ADR 0011](adr/0011-puntuacion-topes-y-bonus.md) |
+| SQLAlchemy asíncrono, Alembic, structlog y pytest-socket | Nada bloqueante, esquema versionado, logs útiles y tests sin Internet | `CONTRIBUTING.md` |
+| Código en **inglés**; comentarios, documentación y textos en **español** | Convención profesional y público hispanohablante | `AGENTS.md` |
+
+## Gestión
+
+| Decisión | Motivo | Detalle |
+| --- | --- | --- |
+| **7 sesiones** de trabajo en lugar de 7 días | La disponibilidad varía; un día perdido no descoloca el plan | Especificación, 11.1 |
+| **6 fases** como milestones, con **puntos de control** | Avanzar solo con lo crítico terminado (sobre todo, la seguridad) | Especificación, 11.2 |
+| Prioridades **P0, P1 y P2** y orden de recorte definido | La versión 1.0 es lo que entre, empezando por lo imprescindible | Especificación, 2 y 11.3 |
+| **Issues pequeñas** y PRs revisables en unos 15 minutos | Con un agente, el cuello de botella es la revisión | Especificación, 11.4 |
+| **Estimación frente a tiempo real** en cada issue | Aprender a estimar y tener datos reales que contar | Especificación, 11.4 |
+| **Diario** de sesiones | Base de «Lo que aprendí» y de la publicación en LinkedIn | Especificación, 11.6 |
+| `AGENTS.md` + `CLAUDE.md` + `CONTRIBUTING.md` | Una sola fuente de reglas para personas y agentes | [ADR 0012](adr/0012-instrucciones-para-agentes.md) |
+
+## Por qué Celada
+
+La **celada** es un casco que se usó en Europa en los siglos XV y XVI: protegía la cabeza y tenía una ranura horizontal para ver.
+
+El nombre encaja dos veces con el proyecto:
+
+- Las **cabeceras HTTP** (*headers*) son, literalmente, la «cabeza» de cada respuesta de una web.
+- Las **cabeceras de seguridad** son su casco: indican al navegador cómo proteger a quien visita la web.
+
+Celada comprueba si esa cabeza va bien protegida y le pone nota.
+
+Además, es corto, se pronuncia bien en español y en inglés, y estaba libre como nombre de paquete en PyPI. Se descartaron otros nombres por estar ya en uso en escáneres de cabeceras (Hedra, HeaderHound), en PyPI (Rúbrica) o como marca conocida (Yelmo).
+
+El logotipo dibuja una celada de perfil: la ranura de la visera y la línea del borde recuerdan a las líneas de una cabecera HTTP.

@@ -26,6 +26,7 @@ def test_openapi_documents_health_responses(app: FastAPI) -> None:
 def test_create_app_with_invalid_environment_raises_validation_error(
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
+    monkeypatch.setenv("BD_CLAVE", "no-se-usa")
     monkeypatch.setenv("RETENCION_DIAS", "0")
 
     with pytest.raises(ValidationError):

@@ -21,6 +21,8 @@ RUN useradd --system --uid 10001 --no-create-home --shell /usr/sbin/nologin cela
 COPY --from=builder /opt/venv /opt/venv
 WORKDIR /app
 COPY app ./app
+COPY alembic.ini ./
+COPY migrations ./migrations
 # El sistema de archivos va en solo lectura: el bytecode se compila ahora.
 RUN /opt/venv/bin/python -m compileall -q app
 ENV PATH="/opt/venv/bin:$PATH" \

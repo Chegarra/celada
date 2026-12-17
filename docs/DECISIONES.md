@@ -27,7 +27,7 @@ Todas las decisiones tomadas en el diseño de Celada, con su motivo. Las decisio
 | **Límites por IP y por destino**, y caché de 5 minutos | Evitar que el servicio se use contra webs ajenas, aunque no sea comercial | [ADR 0010](adr/0010-limites-por-destino-y-cache.md) |
 | URL guardada **sin query**, sin IPs de clientes, **retención de 90 días** con borrado automático opcional | Privacidad | [ADR 0009](adr/0009-privacidad-y-retencion.md) |
 | Ejecución **en el PC, solo en `127.0.0.1`**, sin exposición pública; demo opcional en VPS | Un fallo de SSRF daría acceso a la red de casa | [ADR 0004](adr/0004-ejecucion-local-sin-exposicion.md) |
-| Privilegios de Docker: rootless o riesgo asumido | El grupo `docker` equivale a root | [ADR 0006](adr/0006-privilegios-de-docker.md) *(pendiente)* |
+| Docker **normal, con el riesgo del grupo `docker` asumido** (no rootless) | Es un solo usuario en su propio PC sin exposición pública, y el modo rootless sacrificaría el firewall de salida en `DOCKER-USER` | [ADR 0006](adr/0006-privilegios-de-docker.md) |
 | **Modelo de amenazas** de una página | Demostrar que la seguridad se ha pensado, no solo programado | Especificación, 6.10 |
 | gitleaks, pip-audit, Dependabot y Trivy | Cuidar la cadena de suministro del propio proyecto | Especificación, 6.9 |
 

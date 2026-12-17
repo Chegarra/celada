@@ -1,22 +1,39 @@
-"""Validación de la URL antes de cualquier resolución DNS (especificación 6.1).
+"""Protección contra SSRF: valida la URL y las IPs de destino (especificación 6).
 
-Esta es la primera mitad de la protección contra SSRF: comprueba que la URL tiene
-un formato admisible y la normaliza. Decidir si el destino es público, resolver el
-DNS y validar las IPs es cosa de la etapa siguiente, así que `http://127.0.0.1` o
-`http://localhost` pasan por aquí sin problema.
+Funciona en dos etapas:
 
-El módulo es puro: no hace ninguna petición ni consulta el DNS.
+1. `validate_url` comprueba el formato de la URL y la normaliza, antes de cualquier
+   consulta de red. `http://127.0.0.1` o `http://localhost` pasan esta etapa.
+2. `resolve_public_ips` resuelve el dominio **una sola vez**, valida **todas** las IPs
+   que devuelve el DNS y rechaza el destino si alguna no es pública. Quien haga la
+   petición debe conectar a una de las IPs devueltas y no volver a resolver el
+   dominio (ADR 0002), para que el DNS no pueda cambiar la respuesta entre medias.
+
+Solo `system_resolver` y `resolve_public_ips` tocan la red (el DNS); el resto es puro.
 """
 
+import asyncio
 import ipaddress
 import re
+import socket
+from collections.abc import Awaitable, Callable, Sequence
 from dataclasses import dataclass
+from typing import NoReturn
 from urllib.parse import SplitResult, urlsplit
 
-from app.scanner.errors import InvalidURLError
+import structlog
+
+from app.scanner.errors import (
+    DestinationNotAllowedError,
+    DNSResolutionError,
+    FetchTimeoutError,
+    InvalidURLError,
+)
 
 MAX_URL_LENGTH = 2048
 MAX_HOST_LENGTH = 253
+# Tiempo máximo para resolver el DNS: el de conexión de la especificación 6.3.
+DNS_TIMEOUT_SECONDS = 5.0
 
 _DEFAULT_PORTS = {"http": 80, "https": 443}
 _ALLOWED_PORTS = frozenset({80, 443})
@@ -28,6 +45,48 @@ _DOMAIN_LABEL = re.compile(r"[a-z0-9](?:[a-z0-9-]*[a-z0-9])?")
 _NUMERIC_LABEL = re.compile(r"[0-9]+|0x[0-9a-f]*")
 
 type IPAddress = ipaddress.IPv4Address | ipaddress.IPv6Address
+type Resolver = Callable[[str, int], Awaitable[Sequence[str]]]
+
+# Redes que nunca son un destino válido. `ipaddress.is_global` no basta: da `True` para
+# multicast, IPv4 compatible, site-local o SIIT, y su resultado para 6to4, Teredo o la
+# documentación cambia de una versión de Python a otra. Esta lista hace que la decisión
+# no dependa de la versión; `is_global` queda solo como red de seguridad adicional.
+_BLOCKED_NETWORKS = tuple(
+    ipaddress.ip_network(network)
+    for network in (
+        # IPv4
+        "0.0.0.0/8",  # «esta red»
+        "10.0.0.0/8",  # privada
+        "100.64.0.0/10",  # CGNAT
+        "127.0.0.0/8",  # loopback
+        "169.254.0.0/16",  # link-local, incluye el servicio de metadatos
+        "172.16.0.0/12",  # privada
+        "192.0.0.0/24",  # protocolos IETF
+        "192.0.2.0/24",  # documentación
+        "192.88.99.0/24",  # relé 6to4 anycast (obsoleto)
+        "192.168.0.0/16",  # privada
+        "198.18.0.0/15",  # pruebas de rendimiento
+        "198.51.100.0/24",  # documentación
+        "203.0.113.0/24",  # documentación
+        "224.0.0.0/4",  # multicast
+        "240.0.0.0/4",  # reservada, incluye la difusión 255.255.255.255
+        # IPv6
+        "::/96",  # no especificada, loopback e IPv4 compatible (obsoleta)
+        "::ffff:0:0:0/96",  # IPv4 traducida (SIIT)
+        "64:ff9b:1::/48",  # NAT64 de uso local
+        "100::/64",  # descarte
+        "2001::/32",  # Teredo: se rechaza siempre
+        "2001:db8::/32",  # documentación
+        "2002::/16",  # 6to4: se rechaza siempre
+        "3fff::/20",  # documentación
+        "fc00::/7",  # únicas locales
+        "fe80::/10",  # link-local
+        "fec0::/10",  # site-local (obsoleta)
+        "ff00::/8",  # multicast
+    )
+)
+# NAT64 público: la IPv4 va en los últimos 32 bits y se valida aparte.
+_NAT64_NETWORK = ipaddress.IPv6Network("64:ff9b::/96")
 
 
 @dataclass(frozen=True)
@@ -172,3 +231,112 @@ def _parse_domain_or_ipv4(hostname: str) -> tuple[str, ipaddress.IPv4Address | N
             "Las IP deben escribirse en el formato habitual."
         ) from None
     return str(ip), ip
+
+
+def is_public_ip(ip: IPAddress) -> bool:
+    """Indica si una IP es un destino público al que se puede conectar.
+
+    Una IPv6 que lleva una IPv4 dentro (IPv4 mapeada o NAT64 `64:ff9b::/96`) solo es
+    pública si también lo es esa IPv4. 6to4 y Teredo se rechazan siempre: son técnicas
+    de transición obsoletas y ningún servidor web actual las necesita.
+
+    Args:
+        ip: La dirección que se quiere comprobar.
+
+    Returns:
+        `True` solo si no pertenece a ninguna red bloqueada y es global.
+    """
+    if isinstance(ip, ipaddress.IPv6Address):
+        embedded = _embedded_ipv4(ip)
+        if embedded is not None and not is_public_ip(embedded):
+            return False
+    if any(ip in network for network in _BLOCKED_NETWORKS):
+        return False
+    return ip.is_global
+
+
+def _embedded_ipv4(ip: ipaddress.IPv6Address) -> ipaddress.IPv4Address | None:
+    """Extrae la IPv4 de una dirección mapeada o NAT64, o `None` si no lleva ninguna."""
+    if ip.ipv4_mapped is not None:
+        return ip.ipv4_mapped
+    if ip in _NAT64_NETWORK:
+        return ipaddress.IPv4Address(int(ip) & 0xFFFFFFFF)
+    return None
+
+
+async def system_resolver(host: str, port: int) -> list[str]:
+    """Resuelve un dominio con el DNS del sistema, sin bloquear el bucle de eventos.
+
+    Args:
+        host: Dominio ya normalizado (ASCII).
+        port: Puerto de destino; solo sirve para pedir direcciones de conexión.
+
+    Returns:
+        Las direcciones IPv4 e IPv6 (A y AAAA) como texto, en el orden del DNS.
+
+    Raises:
+        OSError: Si el dominio no se puede resolver (`socket.gaierror`).
+    """
+    loop = asyncio.get_running_loop()
+    infos = await loop.getaddrinfo(host, port, type=socket.SOCK_STREAM)
+    return [str(info[4][0]) for info in infos]
+
+
+async def resolve_public_ips(
+    url: ValidatedURL, resolver: Resolver = system_resolver
+) -> list[IPAddress]:
+    """Resuelve el destino de una URL y comprueba que todas sus IPs sean públicas.
+
+    Se validan **todas** las IPs devueltas (A y AAAA), no solo la primera, porque un
+    atacante puede mezclar una IP pública con una privada. Si el host ya es una IP, se
+    valida sin consultar el DNS. Ante cualquier duda (una dirección ilegible, por
+    ejemplo) se bloquea.
+
+    Args:
+        url: URL que ha superado `validate_url`.
+        resolver: Resolutor de DNS; en los tests se sustituye por uno falso.
+
+    Returns:
+        Las IPs públicas, sin repetir y en el orden devuelto por el DNS.
+
+    Raises:
+        DestinationNotAllowedError: Si alguna IP no es pública.
+        DNSResolutionError: Si el dominio no se puede resolver.
+        FetchTimeoutError: Si el DNS tarda más de `DNS_TIMEOUT_SECONDS`.
+    """
+    addresses = [url.ip] if url.ip is not None else await _resolve(url, resolver)
+    if not all(is_public_ip(address) for address in addresses):
+        _reject(url, "ip_no_publica")
+    return addresses
+
+
+async def _resolve(url: ValidatedURL, resolver: Resolver) -> list[IPAddress]:
+    """Pide las direcciones al resolutor y las convierte, sin repetidas."""
+    try:
+        async with asyncio.timeout(DNS_TIMEOUT_SECONDS):
+            answers = await resolver(url.host, url.port)
+    except TimeoutError:
+        raise FetchTimeoutError from None
+    except OSError:
+        raise DNSResolutionError from None
+    if not answers:
+        raise DNSResolutionError
+
+    addresses: list[IPAddress] = []
+    for answer in answers:
+        try:
+            # Una IP pública nunca lleva zona (`%eth0`): si la lleva, no es de fiar.
+            if "%" in answer:
+                raise ValueError
+            address = ipaddress.ip_address(answer)
+        except ValueError:
+            _reject(url, "direccion_ilegible")
+        if address not in addresses:
+            addresses.append(address)
+    return addresses
+
+
+def _reject(url: ValidatedURL, reason: str) -> NoReturn:
+    """Registra el rechazo (solo el dominio, nunca la URL ni la IP) y lo notifica."""
+    structlog.get_logger().warning("destino no permitido", host=url.host, reason=reason)
+    raise DestinationNotAllowedError

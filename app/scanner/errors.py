@@ -11,3 +11,30 @@ class ScannerError(Exception):
 
 class InvalidURLError(ScannerError):
     """La URL no cumple las reglas de formato. La API la traduce a un `422`."""
+
+
+class DestinationNotAllowedError(ScannerError):
+    """El destino no es público. La API la traduce a un `403`.
+
+    El mensaje es fijo: no revela qué IP se ha encontrado ni por qué se rechaza.
+    """
+
+    def __init__(self) -> None:
+        """Crea el error con su mensaje fijo."""
+        super().__init__("Destino no permitido.")
+
+
+class DNSResolutionError(ScannerError):
+    """No se pudo resolver el dominio. La API la traduce a un `502`."""
+
+    def __init__(self) -> None:
+        """Crea el error con su mensaje fijo."""
+        super().__init__("No se pudo resolver el dominio.")
+
+
+class FetchTimeoutError(ScannerError):
+    """Se agotó el tiempo de espera. La API la traduce a un `504`."""
+
+    def __init__(self) -> None:
+        """Crea el error con su mensaje fijo."""
+        super().__init__("Tiempo agotado.")

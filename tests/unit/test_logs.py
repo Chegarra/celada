@@ -3,7 +3,6 @@
 import io
 import json
 import logging
-from collections.abc import Iterator
 from typing import Any
 
 import httpx
@@ -14,25 +13,13 @@ from starlette.types import Receive, Scope, Send
 from app.logs import configure_logging, sanitize_url
 from app.middleware import RequestIdMiddleware
 
-LOGGERS = ("", "uvicorn", "uvicorn.error", "uvicorn.access", "httpcore")
-
 
 @pytest.fixture
-def output() -> Iterator[io.StringIO]:
-    """Configura los logs contra un búfer y restaura `logging` al terminar."""
-    saved = {
-        name: (logger.handlers[:], logger.level, logger.propagate)
-        for name in LOGGERS
-        for logger in [logging.getLogger(name)]
-    }
+def output() -> io.StringIO:
+    """Configura los logs contra un búfer."""
     stream = io.StringIO()
     configure_logging("debug", stream)
-    yield stream
-    for name, (handlers, level, propagate) in saved.items():
-        logger = logging.getLogger(name)
-        logger.handlers, logger.propagate = handlers, propagate
-        logger.setLevel(level)
-    structlog.reset_defaults()
+    return stream
 
 
 def events(stream: io.StringIO) -> list[dict[str, Any]]:
@@ -191,3 +178,20 @@ async def test_request_id_middleware_passes_through_non_http_scopes() -> None:
     await RequestIdMiddleware(app)({"type": "lifespan"}, receive, send)
 
     assert received == ["lifespan"]
+
+
+@pytest.mark.asyncio
+async def test_request_id_is_kept_when_the_request_raises(
+    output: io.StringIO,
+) -> None:
+    async def app(scope: Scope, receive: Receive, send: Send) -> None:
+        raise RuntimeError("fallo")
+
+    transport = httpx.ASGITransport(app=RequestIdMiddleware(app))
+
+    async with httpx.AsyncClient(transport=transport, base_url="http://test") as client:
+        with pytest.raises(RuntimeError):
+            await client.get("/")
+    structlog.get_logger().error("registrado por el servidor")
+
+    assert "request_id" in events(output)[-1]

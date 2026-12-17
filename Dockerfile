@@ -1,7 +1,7 @@
 # syntax=docker/dockerfile:1
 
 # uv se copia de su imagen oficial, con la misma versión que se usa en el PC.
-FROM ghcr.io/astral-sh/uv:0.13.16 AS uv
+FROM ghcr.io/astral-sh/uv:0.13.17 AS uv
 
 # --- Etapa 1: instala las dependencias de ejecución en un entorno virtual ------
 FROM python:3.15-slim AS builder

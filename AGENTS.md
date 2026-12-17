@@ -29,10 +29,10 @@ Si algo no está claro o la especificación no lo cubre, **pregunta a Chema ante
 ```bash
 cp .env.example .env                      # credenciales locales (una vez; .env nunca se sube)
 uv sync                                   # instalar Python 3.15 y dependencias
-docker compose up -d db                   # PostgreSQL para desarrollo y tests de integración
+docker compose -f docker-compose.yml -f docker-compose.dev.yml up -d db   # PostgreSQL para desarrollo y tests (solo en 127.0.0.1)
 uv run pre-commit install                 # activar los ganchos de Git (una vez)
 uv run uvicorn app.main:create_app --factory --reload   # arrancar en local (http://127.0.0.1:8000)
-uv run alembic upgrade head               # aplicar migraciones de la base de datos
+BD_USUARIO=celada_owner BD_CLAVE=<BD_CLAVE_PROPIETARIO de .env> uv run alembic upgrade head   # migraciones, siempre como propietario
 uv run pytest                             # tests con cobertura
 uv run ruff check . && uv run ruff format --check .   # lint y formato
 uv run mypy                               # tipos (modo estricto)

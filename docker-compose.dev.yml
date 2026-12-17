@@ -1,0 +1,25 @@
+# Solo para desarrollar: publica PostgreSQL en el bucle local del PC para que
+# `uv run pytest` pueda conectarse. Hay que pedirlo expresamente:
+#
+#   docker compose -f docker-compose.yml -f docker-compose.dev.yml up -d db
+#
+# Nunca se carga solo (por eso no se llama docker-compose.override.yml). El
+# puerto sigue sin ser accesible desde la red local, y las contraseñas siguen
+# haciendo falta. Motivo en docs/adr/0013-tests-con-postgresql-local.md.
+#
+# Docker no publica puertos de contenedores que solo están en una red
+# `internal: true`, así que la base de datos se une además a una red normal. Se
+# desactiva el enmascaramiento para que, aun así, no tenga salida a Internet.
+
+services:
+  db:
+    networks:
+      - interna
+      - desarrollo
+    ports:
+      - "127.0.0.1:5432:5432"
+
+networks:
+  desarrollo:
+    driver_opts:
+      com.docker.network.bridge.enable_ip_masquerade: "false"

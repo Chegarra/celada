@@ -45,6 +45,8 @@ Todas las decisiones tomadas en el diseño de Celada, con su motivo. Las decisio
 | La aplicación se crea con una **factoría** (`create_app`), sin instancia global | Importar un módulo no debe crear nada ni leer la configuración | `app/main.py` |
 | Errores con `type: about:blank` y título y detalle en español | Basta con el código HTTP mientras no haya errores propios que distinguir | `app/api/errors.py` |
 | Docker: contenedores en solo lectura, sin capacidades y sin privilegios nuevos; la app no recibe las credenciales de PostgreSQL; un test vigila `docker-compose.yml` | Un fallo de `url_guard` no debe dar acceso a la red de casa ni a la base de datos (ADR 0004) | `docker-compose.yml` y `tests/unit/test_compose.py` |
+| **Tres usuarios de PostgreSQL**: `postgres` solo inicializa, `celada_owner` solo migra y `celada_app` solo lee, inserta y borra; la app no recibe la contraseña del propietario | Mínimo privilegio: un atacante que comprometa la app no puede modificar el esquema | `docker/postgres/init-roles.sh`, migración 0001 y [ADR 0001](adr/0001-postgresql-en-lugar-de-sqlite.md) |
+| Tests de integración contra PostgreSQL en `127.0.0.1`, con un archivo Compose solo para desarrollo | La base de datos de uso normal sigue sin puerto publicado | [ADR 0013](adr/0013-tests-con-postgresql-local.md) |
 | Código en **inglés**; comentarios, documentación y textos en **español** | Convención profesional y público hispanohablante | `AGENTS.md` |
 
 ## Gestión

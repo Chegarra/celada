@@ -7,8 +7,9 @@ servicio no arranca en lugar de fallar más tarde.
 from ipaddress import IPv4Network, IPv6Network
 from typing import Annotated, Literal
 
-from pydantic import Field, field_validator
+from pydantic import Field, SecretStr, field_validator
 from pydantic_settings import BaseSettings, NoDecode, SettingsConfigDict
+from sqlalchemy import URL
 
 LogLevel = Literal["debug", "info", "warning", "error"]
 
@@ -39,6 +40,30 @@ class Settings(BaseSettings):
     )
     cache_seconds: int = Field(300, ge=0, validation_alias="CACHE_SEGUNDOS")
     log_level: LogLevel = Field("info", validation_alias="NIVEL_LOG")
+
+    # Conexión a PostgreSQL con las credenciales del propio proceso: la app usa
+    # `celada_app` y las migraciones, `celada_owner` (ADR 0001).
+    db_host: str = Field("127.0.0.1", min_length=1, validation_alias="BD_HOST")
+    db_port: int = Field(5432, ge=1, le=65535, validation_alias="BD_PUERTO")
+    db_name: str = Field("celada", min_length=1, validation_alias="BD_NOMBRE")
+    db_user: str = Field("celada_app", min_length=1, validation_alias="BD_USUARIO")
+    db_password: SecretStr = Field(min_length=1, validation_alias="BD_CLAVE")
+
+    @property
+    def database_url(self) -> URL:
+        """URL de conexión asíncrona, sin pasar por texto.
+
+        `URL.create` escapa por sí sola los caracteres especiales de la
+        contraseña, que en una cadena `postgresql://…` romperían la URL.
+        """
+        return URL.create(
+            "postgresql+asyncpg",
+            username=self.db_user,
+            password=self.db_password.get_secret_value(),
+            host=self.db_host,
+            port=self.db_port,
+            database=self.db_name,
+        )
 
     @field_validator("trusted_proxies", mode="before")
     @classmethod

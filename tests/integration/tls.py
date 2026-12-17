@@ -1,0 +1,140 @@
+"""Utilidades de los tests con TLS: una CA de prueba y un servidor HTTPS local.
+
+Los certificados se crean con el comando `openssl` al ejecutar los tests y viven
+en una carpeta temporal: nada de claves ni certificados en el repositorio.
+"""
+
+import asyncio
+import contextlib
+import shutil
+import ssl
+import subprocess
+from collections.abc import AsyncIterator
+from contextlib import asynccontextmanager
+from dataclasses import dataclass, field
+from pathlib import Path
+
+import pytest
+
+OPENSSL = shutil.which("openssl")
+
+
+def run_openssl(*args: str | Path) -> None:
+    """Ejecuta `openssl` con argumentos fijos; falla con un mensaje claro si falta."""
+    if OPENSSL is None:
+        pytest.fail(
+            "Hace falta el comando openssl para crear los certificados de prueba."
+        )
+    # Los argumentos los escribe el propio test, nunca vienen de una entrada externa.
+    subprocess.run([OPENSSL, *map(str, args)], check=True, capture_output=True)  # noqa: S603
+
+
+@dataclass(frozen=True)
+class CertificateAuthority:
+    """Autoridad de certificación de prueba que firma certificados de servidor."""
+
+    directory: Path
+
+    @property
+    def certificate(self) -> Path:
+        """Ruta del certificado de la CA, el que debe confiar el cliente."""
+        return self.directory / "ca.pem"
+
+    @property
+    def key(self) -> Path:
+        """Ruta de la clave privada de la CA."""
+        return self.directory / "ca.key"
+
+    @classmethod
+    def create(cls, directory: Path) -> CertificateAuthority:
+        """Crea una CA autofirmada, válida un día, dentro de `directory`."""
+        directory.mkdir(parents=True, exist_ok=True)
+        authority = cls(directory)
+        run_openssl(
+            "req", "-x509", "-newkey", "ec", "-pkeyopt", "ec_paramgen_curve:prime256v1",
+            "-nodes", "-keyout", authority.key, "-out", authority.certificate,
+            "-subj", "/CN=Celada CA de pruebas", "-days", "1",
+            "-addext", "basicConstraints=critical,CA:TRUE",
+            "-addext", "keyUsage=critical,keyCertSign",
+            "-addext", "subjectKeyIdentifier=hash",
+        )  # fmt: skip
+        return authority
+
+    def issue(self, name: str) -> tuple[Path, Path]:
+        """Emite un certificado de servidor válido solo para el dominio `name`.
+
+        Returns:
+            La ruta del certificado y la de su clave privada.
+        """
+        key = self.directory / f"{name}.key"
+        request = self.directory / f"{name}.csr"
+        certificate = self.directory / f"{name}.pem"
+        extensions = self.directory / f"{name}.ext"
+        extensions.write_text(
+            f"subjectAltName=DNS:{name}\n"
+            "basicConstraints=critical,CA:FALSE\n"
+            "extendedKeyUsage=serverAuth\n"
+            "subjectKeyIdentifier=hash\n"
+            "authorityKeyIdentifier=keyid\n"
+        )
+        run_openssl(
+            "req", "-new", "-newkey", "ec", "-pkeyopt", "ec_paramgen_curve:prime256v1",
+            "-nodes", "-keyout", key, "-out", request, "-subj", f"/CN={name}",
+        )  # fmt: skip
+        run_openssl(
+            "x509", "-req", "-in", request, "-CA", self.certificate, "-CAkey", self.key,
+            "-CAcreateserial", "-out", certificate, "-days", "1",
+            "-extfile", extensions,
+        )  # fmt: skip
+        return certificate, key
+
+
+@dataclass
+class TlsServer:
+    """Lo que ha visto el servidor HTTPS local: puerto, SNI y cabeceras `Host`."""
+
+    port: int = 0
+    seen_sni: list[str | None] = field(default_factory=list)
+    seen_hosts: list[str | None] = field(default_factory=list)
+
+
+@asynccontextmanager
+async def serve_tls(certificate: Path, key: Path) -> AsyncIterator[TlsServer]:
+    """Arranca un servidor HTTPS en `127.0.0.1` que responde `204` a todo.
+
+    Anota el nombre SNI de cada conexión y la cabecera `Host` de cada petición.
+    """
+    state = TlsServer()
+    context = ssl.SSLContext(ssl.PROTOCOL_TLS_SERVER)
+    context.load_cert_chain(certificate, key)
+
+    def record_sni(
+        _connection: ssl.SSLObject, server_name: str | None, _context: ssl.SSLContext
+    ) -> None:
+        state.seen_sni.append(server_name)
+
+    context.sni_callback = record_sni
+
+    async def handle(
+        reader: asyncio.StreamReader, writer: asyncio.StreamWriter
+    ) -> None:
+        head = await reader.readuntil(b"\r\n\r\n")
+        host = next(
+            (
+                line.split(b":", 1)[1].strip().decode()
+                for line in head.split(b"\r\n")[1:]
+                if line.lower().startswith(b"host:")
+            ),
+            None,
+        )
+        state.seen_hosts.append(host)
+        writer.write(b"HTTP/1.1 204 No Content\r\nConnection: close\r\n\r\n")
+        await writer.drain()
+        writer.close()
+        with contextlib.suppress(OSError):
+            await writer.wait_closed()
+
+    server = await asyncio.start_server(handle, "127.0.0.1", 0, ssl=context)
+    state.port = server.sockets[0].getsockname()[1]
+    async with server:
+        yield state

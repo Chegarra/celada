@@ -1,0 +1,85 @@
+# Celada en el PC. Detalles y motivos: especificación 9.1 y ADR 0004.
+#
+# - La app se publica solo en 127.0.0.1: Docker se salta UFW, así que publicar
+#   en todas las interfaces la expondría a toda la red local.
+# - PostgreSQL no publica ningún puerto y solo está en una red interna, sin
+#   salida a Internet.
+
+services:
+  app:
+    build: .
+    image: celada:local
+    ports:
+      - "127.0.0.1:8000:8000"
+    # Solo las variables de la aplicación: nunca las credenciales de PostgreSQL.
+    environment:
+      - RETENCION_DIAS
+      - BORRADO_AUTOMATICO
+      - PROXIES_CONFIANZA
+      - LIMITE_IP_POR_MINUTO
+      - LIMITE_DESTINO_POR_HORA
+      - CACHE_SEGUNDOS
+      - NIVEL_LOG
+    depends_on:
+      db:
+        condition: service_healthy
+    networks:
+      - interna
+      - externa
+    read_only: true
+    tmpfs:
+      - /tmp
+    cap_drop:
+      - ALL
+    security_opt:
+      - no-new-privileges:true
+    init: true
+    restart: unless-stopped
+    healthcheck:
+      test:
+        - CMD
+        - python
+        - -c
+        - "import urllib.request; urllib.request.urlopen('http://127.0.0.1:8000/api/v1/salud', timeout=3)"
+      interval: 15s
+      timeout: 5s
+      retries: 3
+      start_period: 10s
+
+  db:
+    image: postgres:19-alpine
+    environment:
+      POSTGRES_USER: ${POSTGRES_USER:?Define POSTGRES_USER en .env (copia .env.example)}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?Define POSTGRES_PASSWORD en .env}
+      POSTGRES_DB: ${POSTGRES_DB:?Define POSTGRES_DB en .env}
+    volumes:
+      - db_data:/var/lib/postgresql
+    networks:
+      - interna
+    # Sin `ports`: ni siquiera el PC puede conectarse a la base de datos.
+    user: postgres
+    read_only: true
+    tmpfs:
+      - /tmp
+      - /run/postgresql
+    cap_drop:
+      - ALL
+    security_opt:
+      - no-new-privileges:true
+    init: true
+    restart: unless-stopped
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U $${POSTGRES_USER} -d $${POSTGRES_DB}"]
+      interval: 5s
+      timeout: 5s
+      retries: 10
+      start_period: 10s
+
+networks:
+  # Sin salida a Internet: aquí solo hablan la app y la base de datos.
+  interna:
+    internal: true
+  externa:
+
+volumes:
+  db_data:

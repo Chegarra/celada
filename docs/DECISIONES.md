@@ -44,6 +44,7 @@ Todas las decisiones tomadas en el diseño de Celada, con su motivo. Las decisio
 | Logs: un **filtro único** para los propios y los de librerías; sin log de accesos de uvicorn ni detalle de `httpcore` | Ambos registrarían IPs de clientes, queries o cookies dentro del mensaje | `app/logs.py` |
 | La aplicación se crea con una **factoría** (`create_app`), sin instancia global | Importar un módulo no debe crear nada ni leer la configuración | `app/main.py` |
 | Errores con `type: about:blank` y título y detalle en español | Basta con el código HTTP mientras no haya errores propios que distinguir | `app/api/errors.py` |
+| Docker: contenedores en solo lectura, sin capacidades y sin privilegios nuevos; la app no recibe las credenciales de PostgreSQL; un test vigila `docker-compose.yml` | Un fallo de `url_guard` no debe dar acceso a la red de casa ni a la base de datos (ADR 0004) | `docker-compose.yml` y `tests/unit/test_compose.py` |
 | Código en **inglés**; comentarios, documentación y textos en **español** | Convención profesional y público hispanohablante | `AGENTS.md` |
 
 ## Gestión

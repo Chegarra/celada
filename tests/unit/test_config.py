@@ -71,12 +71,14 @@ def test_settings_with_invalid_value_raises_validation_error(
         Settings(_env_file=None)
 
 
-def test_env_example_lists_exactly_the_settings_variables() -> None:
+def test_env_example_lists_every_settings_variable_and_only_postgres_extras() -> None:
     lines = ENV_EXAMPLE.read_text(encoding="utf-8").splitlines()
 
     documented = {line.split("=")[0] for line in lines if line and line[0] != "#"}
 
-    assert documented == VARIABLES
+    # Las POSTGRES_* son de Docker Compose, no de `Settings`.
+    extras = {name for name in documented - VARIABLES if name.startswith("POSTGRES_")}
+    assert documented - extras == VARIABLES
 
 
 def test_env_example_values_are_valid() -> None:

@@ -477,7 +477,7 @@ El proyecto no tiene fin comercial. La forma principal de uso es **en el PC de C
 - Python para desarrollo: lo instala uv en su propia carpeta. **No se sustituye el Python del sistema** (Ubuntu lo usa para sus propias herramientas).
 - **Docker se salta UFW:** los puertos publicados por contenedores no pasan por las reglas de UFW. Por eso es obligatorio publicar solo en `127.0.0.1`.
 - **Firewall de salida en local (recomendado):** reglas en la cadena `DOCKER-USER` que impiden al contenedor llegar a redes privadas, link-local y metadatos, dejando pasar el DNS. El repositorio incluye un script (`scripts/firewall_salida.sh`) para aplicarlas y quitarlas, documentado en el README.
-- **Privilegios de Docker:** pertenecer al grupo `docker` equivale a tener acceso de root. Se decide en el ADR 0006: usar Docker en modo *rootless* o aceptar ese riesgo de forma consciente en el PC personal.
+- **Privilegios de Docker:** pertenecer al grupo `docker` equivale a tener acceso de root. Decidido en el ADR 0006: se usa Docker normal y se acepta ese riesgo de forma consciente en el PC personal (no *rootless*, para poder aplicar el firewall de salida en `DOCKER-USER`).
 - `docker compose up` arranca el servicio sin pasos manuales, en `http://localhost:8000`.
 - **PostgreSQL** corre como un segundo servicio en el mismo `docker-compose.yml`:
   - **sin puerto publicado**: solo es accesible desde una red interna de Docker (`internal: true`), ni siquiera desde el PC;

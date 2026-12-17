@@ -1,0 +1,42 @@
+# Actualizaciones automáticas de dependencias (especificación 6.9). Cada
+# ecosistema abre un PR semanal; los cambios menores y de parche se agrupan
+# para no saturar la revisión. Los PR siguen las mismas reglas que los demás.
+
+version: 2
+
+updates:
+  - package-ecosystem: uv
+    directory: /
+    schedule:
+      interval: weekly
+    commit-message:
+      prefix: "build(deps)"
+    groups:
+      python:
+        update-types: [minor, patch]
+
+  - package-ecosystem: github-actions
+    directory: /
+    schedule:
+      interval: weekly
+    commit-message:
+      prefix: "ci(deps)"
+    groups:
+      acciones:
+        update-types: [minor, patch]
+
+  # Imagen base del Dockerfile.
+  - package-ecosystem: docker
+    directory: /
+    schedule:
+      interval: weekly
+    commit-message:
+      prefix: "build(deps)"
+
+  # Imagen de PostgreSQL del Compose.
+  - package-ecosystem: docker-compose
+    directory: /
+    schedule:
+      interval: weekly
+    commit-message:
+      prefix: "build(deps)"

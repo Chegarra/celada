@@ -37,6 +37,7 @@ Todas las decisiones tomadas en el diseño de Celada, con su motivo. Las decisio
 | --- | --- | --- |
 | **PostgreSQL** *(sustituye a SQLite)* | Estándar profesional, mínimo privilegio y aislamiento de red | [ADR 0001](adr/0001-postgresql-en-lugar-de-sqlite.md) |
 | **Python 3.15 con uv**, sin tocar el Python del sistema | Versión estable actual; mismas versiones en PC, CI e imagen | [ADR 0007](adr/0007-python-3-15-con-uv.md) |
+| Conectar a la IP validada **no exige un transporte propio de httpx**: basta pedir `https://<IP>/` con la cabecera `Host` y la extensión `sni_hostname` del dominio. El certificado se valida contra el dominio | Lo demuestra la prueba de concepto F2-01 (`tests/integration/test_poc_pinned_ip.py`) con un servidor TLS local. Queda por ver en F2-04 si las redirecciones o los timeouts piden un transporte propio | [ADR 0002](adr/0002-conexion-a-la-ip-validada.md) |
 | **`422`** para entradas no válidas y **`403`** para destinos bloqueados *(sustituye a `400`)* | Coherencia con HTTP y con FastAPI | [ADR 0003](adr/0003-codigos-422-y-403.md) |
 | **Topes de nota**, bonus sin puntos y **calibración** con Mozilla HTTP Observatory | Que la nota refleje el riesgo real | [ADR 0011](adr/0011-puntuacion-topes-y-bonus.md) |
 | SQLAlchemy asíncrono, Alembic, structlog y pytest-socket | Nada bloqueante, esquema versionado, logs útiles y tests sin Internet | `CONTRIBUTING.md` |

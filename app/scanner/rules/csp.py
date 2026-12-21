@@ -135,6 +135,13 @@ def _allows_any_host(sources: tuple[str, ...] | None) -> bool:
     return "'strict-dynamic'" not in sources and not _ANY_HOST.isdisjoint(sources)
 
 
+def _allows_data(sources: tuple[str, ...] | None) -> bool:
+    # Sin ninguna directiva no hace falta avisar: ya se dice que no hay límite.
+    if sources is None:
+        return True
+    return "'strict-dynamic'" not in sources and "data:" in sources
+
+
 def _neutralizes_inline(policies: tuple[Policy, ...]) -> bool:
     return any(
         "'unsafe-inline'" in sources and _ignores_inline(sources)
@@ -171,6 +178,10 @@ def _problems(policies: tuple[Policy, ...]) -> list[str]:
         if all(_allows_any_host(_script_elements(p)) for p in policies):
             problems.append(
                 "No permitas scripts de cualquier servidor (*, https: o http:)."
+            )
+        if all(_allows_data(_script_elements(p)) for p in policies):
+            problems.append(
+                "Quita data: de los scripts: permite inyectar código dentro de la URL."
             )
     if not any(_restricts_objects(policy) for policy in policies):
         problems.append("Restringe los complementos con object-src 'none'.")

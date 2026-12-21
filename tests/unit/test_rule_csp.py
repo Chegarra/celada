@@ -47,6 +47,9 @@ def test_policies_split_on_commas_and_the_first_directive_wins() -> None:
         "default-src *; script-src 'self'; object-src 'none'",
         "default-src 'unsafe-inline'; script-src 'self'; object-src 'none'",
         "default-src 'self'; script-src 'self' 'wasm-unsafe-eval'",
+        "default-src 'self'; img-src 'self' data:",
+        "default-src 'self' data:; script-src 'self'; object-src 'none'",
+        f"{STRICT}; script-src 'strict-dynamic' {NONCE} data:",
     ],
 )
 def test_policy_that_restricts_scripts_and_objects_is_correct(value: str) -> None:
@@ -98,6 +101,10 @@ def test_neutralization_is_not_mentioned_without_unsafe_inline() -> None:
         (f"{STRICT}; script-src https://*", "cualquier servidor"),
         (f"{STRICT}; script-src-elem *", "cualquier servidor"),
         ("default-src *", "cualquier servidor"),
+        (f"{STRICT}; script-src 'self' data:", "data:"),
+        (f"{STRICT}; script-src 'self' DATA: {NONCE}", "data:"),
+        (f"{STRICT}; script-src-elem data:", "data:"),
+        ("default-src 'self' data:", "data:"),
         ("upgrade-insecure-requests", "no limita los scripts"),
         ("frame-ancestors 'none'; object-src 'none'", "no limita los scripts"),
         ("script-src 'self'", "object-src"),
@@ -129,7 +136,7 @@ def test_several_policies_apply_at_once(values: tuple[str, ...]) -> None:
     assert result.value == ", ".join(values)
 
 
-@pytest.mark.parametrize("weak", ["'unsafe-inline'", "'unsafe-eval'", "*"])
+@pytest.mark.parametrize("weak", ["'unsafe-inline'", "'unsafe-eval'", "*", "data:"])
 def test_a_policy_without_script_limits_does_not_hide_the_other_ones(
     weak: str,
 ) -> None:

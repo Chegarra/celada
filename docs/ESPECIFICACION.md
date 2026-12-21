@@ -220,6 +220,7 @@ Las cabeceras se evalúan sobre la **respuesta final** tras las redirecciones.
 - **Varias cabeceras CSP:** el navegador aplica todas a la vez, así que se evalúan en conjunto.
 - **Sin límite de scripts:** una CSP sin `script-src` ni `default-src` es «mejorable», no ausente.
 - **Comodines:** restan `*`, `https:` y `http:` en las fuentes de scripts, porque permiten cargar código de cualquier servidor. En el resto de directivas no restan.
+- **`data:` en scripts:** resta como «mejorable», porque permite inyectar código dentro de la propia URL. No resta con `strict-dynamic` ni en otras directivas, como `img-src`.
 - **CSP en `<meta>`:** no se detecta, porque no se descarga el cuerpo de la página. Se indica en `limitaciones` cuando falta la cabecera.
 
 ### 5.3 Topes de nota

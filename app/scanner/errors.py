@@ -38,3 +38,13 @@ class FetchTimeoutError(ScannerError):
     def __init__(self) -> None:
         """Crea el error con su mensaje fijo."""
         super().__init__("Tiempo agotado.")
+
+
+class ConnectionFailedError(ScannerError):
+    """No se pudo obtener una respuesta válida de la web. La API da un `502`."""
+
+    def __init__(self) -> None:
+        """Crea el error con su mensaje fijo."""
+        super().__init__(
+            "No se pudo conectar con la web, o su certificado TLS no es válido."
+        )

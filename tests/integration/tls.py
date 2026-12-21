@@ -9,7 +9,7 @@ import contextlib
 import shutil
 import ssl
 import subprocess
-from collections.abc import AsyncIterator
+from collections.abc import AsyncIterator, Awaitable, Callable
 from contextlib import asynccontextmanager
 from dataclasses import dataclass, field
 from pathlib import Path
@@ -90,51 +90,84 @@ class CertificateAuthority:
 
 
 @dataclass
-class TlsServer:
-    """Lo que ha visto el servidor HTTPS local: puerto, SNI y cabeceras `Host`."""
+class LocalServer:
+    """Lo que ha visto un servidor local: puerto, SNI, peticiones y cabeceras `Host`."""
 
     port: int = 0
     seen_sni: list[str | None] = field(default_factory=list)
     seen_hosts: list[str | None] = field(default_factory=list)
+    requests: list[bytes] = field(default_factory=list)
+
+
+# Lo que responde el servidor: unos bytes tal cual, o una función que escribe a su aire.
+type Response = bytes | Callable[[asyncio.StreamWriter], Awaitable[None]]
+
+NO_CONTENT = b"HTTP/1.1 204 No Content\r\nConnection: close\r\n\r\n"
 
 
 @asynccontextmanager
-async def serve_tls(certificate: Path, key: Path) -> AsyncIterator[TlsServer]:
-    """Arranca un servidor HTTPS en `127.0.0.1` que responde `204` a todo.
+async def serve(
+    response: Response = NO_CONTENT,
+    *,
+    certificate: Path | None = None,
+    key: Path | None = None,
+    host: str = "127.0.0.1",
+    port: int = 0,
+) -> AsyncIterator[LocalServer]:
+    """Arranca un servidor local que responde lo mismo a todas las peticiones.
 
-    Anota el nombre SNI de cada conexión y la cabecera `Host` de cada petición.
+    Sin certificado habla HTTP; con él, HTTPS. Anota el nombre SNI de cada conexión,
+    cada petición y su cabecera `Host`.
     """
-    state = TlsServer()
-    context = ssl.SSLContext(ssl.PROTOCOL_TLS_SERVER)
-    context.load_cert_chain(certificate, key)
+    state = LocalServer()
+    context = None
+    if certificate is not None:
+        context = ssl.SSLContext(ssl.PROTOCOL_TLS_SERVER)
+        context.load_cert_chain(certificate, key)
 
-    def record_sni(
-        _connection: ssl.SSLObject, server_name: str | None, _context: ssl.SSLContext
-    ) -> None:
-        state.seen_sni.append(server_name)
+        def record_sni(
+            _connection: ssl.SSLObject,
+            server_name: str | None,
+            _context: ssl.SSLContext,
+        ) -> None:
+            state.seen_sni.append(server_name)
 
-    context.sni_callback = record_sni
+        context.sni_callback = record_sni
 
     async def handle(
         reader: asyncio.StreamReader, writer: asyncio.StreamWriter
     ) -> None:
-        head = await reader.readuntil(b"\r\n\r\n")
-        host = next(
-            (
-                line.split(b":", 1)[1].strip().decode()
-                for line in head.split(b"\r\n")[1:]
-                if line.lower().startswith(b"host:")
-            ),
-            None,
-        )
-        state.seen_hosts.append(host)
-        writer.write(b"HTTP/1.1 204 No Content\r\nConnection: close\r\n\r\n")
-        await writer.drain()
+        # El cliente puede cortar en cualquier momento: es parte de las pruebas.
+        with contextlib.suppress(OSError, asyncio.IncompleteReadError):
+            head = await reader.readuntil(b"\r\n\r\n")
+            state.requests.append(head)
+            state.seen_hosts.append(
+                next(
+                    (
+                        line.split(b":", 1)[1].strip().decode()
+                        for line in head.split(b"\r\n")[1:]
+                        if line.lower().startswith(b"host:")
+                    ),
+                    None,
+                )
+            )
+            if isinstance(response, bytes):
+                writer.write(response)
+                await writer.drain()
+            else:
+                await response(writer)
         writer.close()
         with contextlib.suppress(OSError):
             await writer.wait_closed()
 
-    server = await asyncio.start_server(handle, "127.0.0.1", 0, ssl=context)
+    server = await asyncio.start_server(handle, host, port, ssl=context)
     state.port = server.sockets[0].getsockname()[1]
     async with server:
+        yield state
+
+
+@asynccontextmanager
+async def serve_tls(certificate: Path, key: Path) -> AsyncIterator[LocalServer]:
+    """Servidor HTTPS en `127.0.0.1` que responde `204` a todo."""
+    async with serve(certificate=certificate, key=key) as state:
         yield state

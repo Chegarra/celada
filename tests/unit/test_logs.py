@@ -106,14 +106,14 @@ def test_log_client_ip_or_cookie_field_is_redacted(
 def test_library_log_with_url_is_filtered_and_written_as_json(
     output: io.StringIO,
 ) -> None:
-    logging.getLogger("httpx").info(
+    logging.getLogger("libreria").info(
         "HTTP Request: GET %s", "https://ejemplo.com/?token=secreto"
     )
 
     [event] = events(output)
 
     assert event["event"] == "HTTP Request: GET https://ejemplo.com/"
-    assert event["logger"] == "httpx"
+    assert event["logger"] == "libreria"
 
 
 def test_log_exception_traceback_loses_url_query(output: io.StringIO) -> None:
@@ -128,7 +128,7 @@ def test_log_exception_traceback_loses_url_query(output: io.StringIO) -> None:
     assert "token=secreto" not in event["exception"]
 
 
-@pytest.mark.parametrize("name", ["uvicorn.access", "httpcore.http11"])
+@pytest.mark.parametrize("name", ["uvicorn.access", "httpcore.http11", "httpx"])
 def test_library_log_that_would_leak_client_data_is_not_written(
     output: io.StringIO, name: str
 ) -> None:

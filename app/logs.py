@@ -146,3 +146,5 @@ def configure_logging(level: LogLevel, stream: TextIO | None = None) -> None:
 
     # En nivel debug, httpcore vuelca las cabeceras recibidas, cookies incluidas.
     logging.getLogger("httpcore").setLevel(logging.WARNING)
+    # httpx anota la URL de cada petición, con la IP de destino.
+    logging.getLogger("httpx").setLevel(logging.WARNING)

@@ -331,7 +331,7 @@ Cómo se comprueba:
 - La insignia SVG escapa todo el texto que incluye.
 
 ### 6.8 Privacidad y retención
-- Se guarda la URL **sin *query string* ni fragmento**, porque pueden contener tokens o datos personales. El análisis sí se hace con la URL completa.
+- Se guarda la URL **sin *query string* ni fragmento**, porque pueden contener tokens o datos personales. El análisis sí se hace con la URL completa. Lo mismo vale para `url_final` y `redirecciones`, y en `cabeceras` las cookies van sin valor.
 - No se guarda la IP de los clientes; el límite por IP se lleva solo en memoria.
 - Los análisis se conservan **90 días** (`RETENCION_DIAS=90`).
 - El **borrado automático** de los análisis caducados es opcional: está activado por defecto y se puede desactivar con `BORRADO_AUTOMATICO=false`.

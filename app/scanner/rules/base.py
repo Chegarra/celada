@@ -62,6 +62,7 @@ class RuleResult:
         recommendation: Cómo corregirlo, con un ejemplo del valor recomendado.
         reference: Enlace a MDN u OWASP.
         bonuses: Buenas prácticas adicionales detectadas por la regla.
+        limitations: Avisos sobre lo que la regla no puede ver.
     """
 
     check: str
@@ -72,6 +73,7 @@ class RuleResult:
     recommendation: str
     reference: str
     bonuses: tuple[Bonus, ...] = ()
+    limitations: tuple[str, ...] = ()
 
     def __post_init__(self) -> None:
         """Impide que una regla sume puntos: la escala es de 0 a 100."""

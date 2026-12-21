@@ -1,4 +1,4 @@
-"""Cliente HTTP seguro: una petición GET a una IP validada, solo para leer cabeceras.
+"""Cliente HTTP seguro: peticiones GET a IPs validadas, solo para leer cabeceras.
 
 Es la segunda mitad de la protección contra SSRF (especificación 6.2 y 6.3, ADR
 0002). El destino lo decide `url_guard`, y aquí se conecta **a la IP que él ha
@@ -7,30 +7,52 @@ validado**, con el `Host` y el SNI del dominio, sin volver a resolverlo.
 Además:
 
 - El entorno no puede desviar la petición (`trust_env=False`).
-- No se siguen redirecciones ni se lee el cuerpo.
-- Hay límite de tiempo (conexión y total) y de bytes recibidos.
+- httpx no sigue redirecciones: las sigue `fetch_site`, validando cada salto.
+- No se lee el cuerpo.
+- Hay límite de tiempo (conexión y total), de bytes recibidos y de redirecciones.
+
+`fetch_headers` hace una petición; `fetch_site` hace todas las de un análisis.
 """
 
 import asyncio
 import contextlib
 import ssl
 from collections.abc import Awaitable, Callable, Iterable, Sequence
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
+from enum import StrEnum
 from typing import Any
-from urllib.parse import urlsplit
+from urllib.parse import urljoin, urlsplit
 
 import httpcore
 import httpx
+import structlog
 
-from app.scanner.errors import ConnectionFailedError, FetchTimeoutError
-from app.scanner.url_guard import IPAddress, ValidatedURL, resolve_public_ips
+from app.scanner.errors import (
+    ConnectionFailedError,
+    DestinationNotAllowedError,
+    DNSResolutionError,
+    FetchTimeoutError,
+    InvalidURLError,
+    TooManyRedirectsError,
+)
+from app.scanner.url_guard import (
+    IPAddress,
+    ValidatedURL,
+    resolve_public_ips,
+    validate_url,
+)
 
 CONNECT_TIMEOUT_SECONDS = 5.0
 TOTAL_TIMEOUT_SECONDS = 10.0
 MAX_RESPONSE_BYTES = 1024 * 1024
+# Por cadena: la principal y la de `http://` suman como mucho 12 peticiones.
+MAX_REDIRECTS = 5
 USER_AGENT = "Celada/1.0 (+https://github.com/Chegarra/celada)"
 
+_REDIRECT_STATUSES = frozenset({301, 302, 303, 307, 308})
+
 type Resolve = Callable[[ValidatedURL], Awaitable[Sequence[IPAddress]]]
+type Fetch = Callable[[ValidatedURL], Awaitable[FetchedResponse]]
 
 
 @dataclass(frozen=True)
@@ -85,6 +107,141 @@ async def fetch_headers(
         raise FetchTimeoutError from None
     except httpx.HTTPError:
         raise ConnectionFailedError from None
+
+
+class HttpCheck(StrEnum):
+    """Qué hace la versión `http://` de una web servida por HTTPS."""
+
+    REDIRECTS = "redirects"
+    NO_REDIRECT = "no_redirect"
+    NO_RESPONSE = "no_response"
+    NOT_APPLICABLE = "not_applicable"
+
+
+@dataclass(frozen=True)
+class SiteResponse:
+    """Resultado de todas las peticiones de un análisis.
+
+    Attributes:
+        final_url: URL que ha dado la respuesta final.
+        response: Respuesta final, la que se evalúa.
+        redirects: URLs visitadas después de la pedida, en orden.
+        http_check: Resultado de la comprobación `http://`.
+        requests_made: Peticiones hechas, como mucho 12.
+    """
+
+    final_url: ValidatedURL
+    response: FetchedResponse
+    redirects: tuple[str, ...]
+    http_check: HttpCheck
+    requests_made: int
+
+
+async def fetch_site(
+    url: ValidatedURL, *, fetch: Fetch = fetch_headers
+) -> SiteResponse:
+    """Hace las peticiones de un análisis: la cadena de redirecciones y `http://`.
+
+    Cada salto pasa otra vez por `validate_url` y por `fetch`, que resuelve y valida
+    el destino. El tiempo total es único para todas las peticiones.
+
+    Args:
+        url: URL que ha superado `validate_url`.
+        fetch: Hace una petición. Solo se sustituye en tests.
+
+    Returns:
+        La respuesta final y lo observado por el camino.
+
+    Raises:
+        DestinationNotAllowedError: Si el destino o una redirección no se permiten.
+        DNSResolutionError: Si un dominio de la cadena no se puede resolver.
+        ConnectionFailedError: Si falla una petición de la cadena.
+        TooManyRedirectsError: Si hay más de `MAX_REDIRECTS` redirecciones.
+        FetchTimeoutError: Si se agota el tiempo antes de la respuesta final.
+    """
+    deadline = asyncio.get_running_loop().time() + TOTAL_TIMEOUT_SECONDS
+    requests_made = 0
+
+    async def counted(target: ValidatedURL) -> FetchedResponse:
+        nonlocal requests_made
+        requests_made += 1
+        return await fetch(target)
+
+    try:
+        async with asyncio.timeout_at(deadline):
+            visited, response = await _follow(url, counted)
+    except TimeoutError:
+        raise FetchTimeoutError from None
+
+    final_url = visited[-1]
+    if final_url.scheme != "https":
+        http_check = HttpCheck.NOT_APPLICABLE
+    elif any(hop.scheme == "http" for hop in visited):
+        http_check = HttpCheck.REDIRECTS
+    else:
+        http_check = await _check_http(final_url, counted, deadline)
+
+    redirects = tuple(hop.url for hop in visited[1:])
+    return SiteResponse(final_url, response, redirects, http_check, requests_made)
+
+
+async def _follow(
+    url: ValidatedURL, fetch: Fetch, *, until_https: bool = False
+) -> tuple[list[ValidatedURL], FetchedResponse]:
+    """Sigue las redirecciones desde `url`.
+
+    Con `until_https`, para al ver un destino `https://`, sin llegar a pedirlo.
+
+    Returns:
+        Las URLs de la cadena (la primera es `url`) y la última respuesta recibida.
+    """
+    visited = [url]
+    for _ in range(MAX_REDIRECTS + 1):
+        response = await fetch(visited[-1])
+        target = _redirect_target(visited[-1], response)
+        if target is None:
+            return visited, response
+        visited.append(target)
+        if until_https and target.scheme == "https":
+            return visited, response
+    raise TooManyRedirectsError
+
+
+def _redirect_target(
+    current: ValidatedURL, response: FetchedResponse
+) -> ValidatedURL | None:
+    """Destino validado de una redirección, o `None` si la respuesta es la final."""
+    if response.status_code not in _REDIRECT_STATUSES:
+        return None
+    location = next(
+        (value for name, value in response.headers if name == "location"), None
+    )
+    if location is None:
+        return None
+    try:
+        return validate_url(urljoin(current.url, location))
+    except InvalidURLError, ValueError:
+        # La URL del usuario era correcta: lo prohibido es adonde le mandan.
+        structlog.get_logger().warning(
+            "destino no permitido", host=current.host, reason="redireccion_no_valida"
+        )
+        raise DestinationNotAllowedError from None
+
+
+async def _check_http(url: ValidatedURL, fetch: Fetch, deadline: float) -> HttpCheck:
+    """Comprueba si `http://` lleva a HTTPS. Sus fallos no rompen el análisis."""
+    # A la raíz y sin query: nada de lo que lleve la URL viaja sin cifrar.
+    root = replace(url, scheme="http", port=80, path="/", query="")
+    try:
+        async with asyncio.timeout_at(deadline):
+            visited, _ = await _follow(root, fetch, until_https=True)
+    except TimeoutError, FetchTimeoutError, ConnectionFailedError, DNSResolutionError:
+        return HttpCheck.NO_RESPONSE
+    except DestinationNotAllowedError, TooManyRedirectsError:
+        return HttpCheck.NO_REDIRECT
+    if visited[-1].scheme == "https":
+        return HttpCheck.REDIRECTS
+    return HttpCheck.NO_REDIRECT
 
 
 def host_header(url: ValidatedURL) -> str:

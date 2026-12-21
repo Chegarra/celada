@@ -145,7 +145,7 @@ Todos los errores siguen el formato **Problem Details (RFC 9457)**, con `Content
 | `403` | La URL es válida, pero el destino no está permitido (IP no pública). Mensaje: «Destino no permitido», sin más detalles. |
 | `404` | Análisis no encontrado. |
 | `429` | Límite de peticiones superado (por IP o por destino). Incluye la cabecera `Retry-After`. |
-| `502` | No se pudo conectar con la web, o su certificado TLS no es válido. |
+| `502` | No se pudo conectar con la web, su certificado TLS no es válido o redirige demasiadas veces. |
 | `504` | Tiempo agotado. |
 
 Criterio: `422` significa «me has enviado algo incorrecto» y `403` significa «lo que pides está prohibido».
@@ -283,7 +283,7 @@ El servicio hace peticiones a URLs que escribe cualquier persona. Sin protecció
 
 **Peticiones por análisis** (siempre GET, sin descargar el cuerpo):
 1. Una petición a la URL indicada, más sus redirecciones (máximo 5).
-2. Si la URL final es `https://` y la cadena no pasó por `http://`, una petición adicional a `http://` del mismo dominio para comprobar si redirige a HTTPS (también con un máximo de 5 redirecciones).
+2. Si la URL final es `https://` y la cadena no pasó por `http://`, una petición adicional a la raíz (`/`, sin *query string*) de `http://` en el mismo dominio para comprobar si redirige a HTTPS (también con un máximo de 5 redirecciones).
 
 En el peor caso son **12 peticiones**. Este máximo aparece en la página web y en el README.
 

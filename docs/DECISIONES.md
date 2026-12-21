@@ -62,6 +62,7 @@ Todas las decisiones tomadas en el diseño de Celada, con su motivo. Las decisio
 | `Referrer-Policy: origin-when-cross-origin` es «mejorable» (−2) | Filtra algo de más, como `origin`, pero no entrega la ruta a terceros | Especificación 5.2 |
 | En las cookies, la falta de `SameSite` (−2) **se suma** a la de `Secure`/`HttpOnly` (−5), hasta −15 | Son fallos distintos y arreglar uno mejora la nota | Especificación 5.2 |
 | El informe **nunca contiene valores de cookies**: se muestran el nombre y los atributos conocidos | Pueden ser sesiones; no deben guardarse ni exportarse | Especificación 5.2 y `CONTRIBUTING.md` |
+| `url_final` y `redirecciones` también van **sin *query string* ni fragmento** | Se guardan igual que `url` y pueden llevar los mismos tokens | [ADR 0009](adr/0009-privacidad-y-retencion.md) y Especificación 6.8 |
 | SQLAlchemy asíncrono, Alembic, structlog y pytest-socket | Nada bloqueante, esquema versionado, logs útiles y tests sin Internet | `CONTRIBUTING.md` |
 | Excepciones de ruff **por archivo**: tests sin docstring en funciones (su nombre dice qué prueban) y con `assert`; script del backlog con textos largos | Exigirlo no aportaba claridad | `pyproject.toml` y `CONTRIBUTING.md` |
 | Logs: un **filtro único** para los propios y los de librerías; sin log de accesos de uvicorn ni detalle de `httpcore` y `httpx` | Ambos registrarían IPs de clientes, queries o cookies dentro del mensaje | `app/logs.py` |

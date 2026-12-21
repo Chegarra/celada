@@ -48,3 +48,11 @@ class ConnectionFailedError(ScannerError):
         super().__init__(
             "No se pudo conectar con la web, o su certificado TLS no es válido."
         )
+
+
+class TooManyRedirectsError(ScannerError):
+    """La web redirige más veces de las permitidas. La API la traduce a un `502`."""
+
+    def __init__(self) -> None:
+        """Crea el error con su mensaje fijo."""
+        super().__init__("Demasiadas redirecciones.")

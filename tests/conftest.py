@@ -7,7 +7,14 @@ import pytest
 import structlog
 
 # Loggers que modifica `configure_logging`.
-CONFIGURED_LOGGERS = ("", "uvicorn", "uvicorn.error", "uvicorn.access", "httpcore")
+CONFIGURED_LOGGERS = (
+    "",
+    "uvicorn",
+    "uvicorn.error",
+    "uvicorn.access",
+    "httpcore",
+    "httpx",
+)
 
 
 @pytest.fixture(autouse=True)

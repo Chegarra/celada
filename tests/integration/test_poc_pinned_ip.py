@@ -17,7 +17,7 @@ import httpx
 import pytest
 import pytest_asyncio
 
-from tests.integration.tls import CertificateAuthority, TlsServer, serve_tls
+from tests.integration.tls import CertificateAuthority, LocalServer, serve_tls
 
 pytestmark = [pytest.mark.asyncio, pytest.mark.allow_hosts(["127.0.0.1"])]
 
@@ -32,7 +32,7 @@ def authority(tmp_path_factory: pytest.TempPathFactory) -> CertificateAuthority:
 
 
 @pytest_asyncio.fixture
-async def server(authority: CertificateAuthority) -> AsyncIterator[TlsServer]:
+async def server(authority: CertificateAuthority) -> AsyncIterator[LocalServer]:
     certificate, key = authority.issue(DOMAIN)
     async with serve_tls(certificate, key) as state:
         yield state
@@ -54,7 +54,7 @@ async def get_pinned(client: httpx.AsyncClient, port: int) -> httpx.Response:
 
 
 async def test_pinned_ip_request_sends_the_domain_as_sni_and_host(
-    authority: CertificateAuthority, server: TlsServer
+    authority: CertificateAuthority, server: LocalServer
 ) -> None:
     async with trusting(authority) as client:
         response = await get_pinned(client, server.port)
@@ -65,7 +65,9 @@ async def test_pinned_ip_request_sends_the_domain_as_sni_and_host(
 
 
 async def test_pinned_ip_request_never_resolves_the_domain(
-    authority: CertificateAuthority, server: TlsServer, monkeypatch: pytest.MonkeyPatch
+    authority: CertificateAuthority,
+    server: LocalServer,
+    monkeypatch: pytest.MonkeyPatch,
 ) -> None:
     resolved: list[Any] = []
     real_getaddrinfo = socket.getaddrinfo
@@ -108,7 +110,7 @@ async def test_certificate_from_an_untrusted_authority_is_rejected(
 
 
 async def test_request_to_the_ip_without_the_sni_extension_fails_validation(
-    authority: CertificateAuthority, server: TlsServer
+    authority: CertificateAuthority, server: LocalServer
 ) -> None:
     async with trusting(authority) as client:
         with pytest.raises(httpx.ConnectError, match=CERTIFICATE_ERROR):

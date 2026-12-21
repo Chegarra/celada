@@ -218,6 +218,8 @@ Las cabeceras se evalúan sobre la **respuesta final** tras las redirecciones.
 - **`unsafe-inline` neutralizado:** si `script-src` incluye un *nonce*, un *hash* o `strict-dynamic`, los navegadores modernos ignoran `unsafe-inline`. En ese caso no resta, y el resultado lo explica.
 - **`Content-Security-Policy-Report-Only`:** solo informa, no protege. Si es la única CSP, cuenta como **ausente**, con un mensaje propio: «Tienes una CSP en modo prueba; actívala cuando hayas revisado los informes».
 - **Varias cabeceras CSP:** el navegador aplica todas a la vez, así que se evalúan en conjunto.
+- **Sin límite de scripts:** una CSP sin `script-src` ni `default-src` es «mejorable», no ausente.
+- **Comodines:** restan `*`, `https:` y `http:` en las fuentes de scripts, porque permiten cargar código de cualquier servidor. En el resto de directivas no restan.
 - **CSP en `<meta>`:** no se detecta, porque no se descarga el cuerpo de la página. Se indica en `limitaciones` cuando falta la cabecera.
 
 ### 5.3 Topes de nota

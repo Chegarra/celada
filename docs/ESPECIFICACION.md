@@ -228,6 +228,9 @@ Matices del resto de cabeceras:
 - **`frame-ancestors`:** si existe, el navegador ignora `X-Frame-Options`. Con `*`, `https:` o `http:` no protege y resta como ausente.
 - **`Referrer-Policy`:** de una lista manda el último valor reconocido. `origin-when-cross-origin` es «mejorable» (−2), y un valor desconocido cuenta como ausente.
 
+- **Cookies:** las dos restas se suman (una cookie sin `Secure` ni `SameSite` resta 7). El valor de cada cookie se sustituye por `[oculto]`.
+- **Exposición:** restan `Server` con versión, `X-Powered-By`, `X-AspNet-Version` y `X-AspNetMvc-Version`.
+
 ### 5.3 Topes de nota
 
 Algunos fallos son tan graves que la nota no puede ser alta, aunque el resto esté bien (criterio similar al de SSL Labs).

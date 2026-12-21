@@ -58,6 +58,8 @@ Todas las decisiones tomadas en el diseño de Celada, con su motivo. Las decisio
 | Una CSP que **no limita los scripts** (sin `script-src` ni `default-src`) es «mejorable» (−10), no ausente | La cabecera existe y deja pasar los scripts en línea, igual que `'unsafe-inline'` en la tabla 5.1 | Especificación 5.1 |
 | Son **comodines** `*`, `https:` y `http:` en las fuentes de scripts; en el resto de directivas no restan | Los tres permiten cargar código de cualquier servidor; una imagen de cualquier origen es un riesgo mucho menor | Especificación 5.1 |
 | **`data:`** en las fuentes de scripts es «mejorable» (−10), salvo con `strict-dynamic` | Permite ejecutar código escrito en la propia URL, casi como `'unsafe-inline'`; en imágenes o fuentes es habitual e inofensivo | Especificación 5.2 |
+| `frame-ancestors` con `*`, `https:` o `http:` **no protege** (−15), aunque haya `X-Frame-Options` | El navegador ignora `X-Frame-Options` cuando existe la directiva | Especificación 5.2 |
+| `Referrer-Policy: origin-when-cross-origin` es «mejorable» (−2) | Filtra algo de más, como `origin`, pero no entrega la ruta a terceros | Especificación 5.2 |
 | SQLAlchemy asíncrono, Alembic, structlog y pytest-socket | Nada bloqueante, esquema versionado, logs útiles y tests sin Internet | `CONTRIBUTING.md` |
 | Excepciones de ruff **por archivo**: tests sin docstring en funciones (su nombre dice qué prueban) y con `assert`; script del backlog con textos largos | Exigirlo no aportaba claridad | `pyproject.toml` y `CONTRIBUTING.md` |
 | Logs: un **filtro único** para los propios y los de librerías; sin log de accesos de uvicorn ni detalle de `httpcore` y `httpx` | Ambos registrarían IPs de clientes, queries o cookies dentro del mensaje | `app/logs.py` |

@@ -5,7 +5,7 @@ todavía; el historial y la caché llegan en la fase 4.
 """
 
 from collections.abc import Callable, Sequence
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from datetime import UTC, datetime
 from typing import Protocol
 from urllib.parse import urlsplit
@@ -13,6 +13,7 @@ from uuid import UUID, uuid4
 
 from app.scanner import scoring
 from app.scanner.fetcher import SiteResponse
+from app.scanner.fixes import fixes_for
 from app.scanner.rules.base import Rule, RuleContext, RuleResult, Status
 from app.scanner.rules.clickjacking import ClickjackingRule
 from app.scanner.rules.content_type import ContentTypeOptionsRule
@@ -149,7 +150,11 @@ class AnalysisService:
             https=site.final_url.scheme == "https",
             http_check=site.http_check,
         )
-        results = tuple(rule.evaluate(context) for rule in self._rules)
+        evaluated = (rule.evaluate(context) for rule in self._rules)
+        results = tuple(
+            replace(result, fixes=fixes_for(result, https=context.https))
+            for result in evaluated
+        )
         card = scoring.score_results(results, context)
         limitations = dict.fromkeys(
             text for result in results for text in result.limitations

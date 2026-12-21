@@ -4,7 +4,8 @@ Cada comprobación es una regla independiente y **pura**: recibe lo observado en
 análisis y devuelve un resultado, sin red, base de datos ni estado.
 """
 
-from dataclasses import dataclass
+from collections.abc import Mapping
+from dataclasses import dataclass, field
 from enum import StrEnum
 from typing import Protocol
 
@@ -63,6 +64,7 @@ class RuleResult:
         reference: Enlace a MDN u OWASP.
         bonuses: Buenas prácticas adicionales detectadas por la regla.
         limitations: Avisos sobre lo que la regla no puede ver.
+        fixes: Configuración que lo corrige, por servidor. La añade el servicio.
     """
 
     check: str
@@ -74,6 +76,7 @@ class RuleResult:
     reference: str
     bonuses: tuple[Bonus, ...] = ()
     limitations: tuple[str, ...] = ()
+    fixes: Mapping[str, str] = field(default_factory=dict)
 
     def __post_init__(self) -> None:
         """Impide que una regla sume puntos: la escala es de 0 a 100."""

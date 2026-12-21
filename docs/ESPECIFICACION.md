@@ -223,6 +223,11 @@ Las cabeceras se evalúan sobre la **respuesta final** tras las redirecciones.
 - **`data:` en scripts:** resta como «mejorable», porque permite inyectar código dentro de la propia URL. No resta con `strict-dynamic` ni en otras directivas, como `img-src`.
 - **CSP en `<meta>`:** no se detecta, porque no se descarga el cuerpo de la página. Se indica en `limitaciones` cuando falta la cabecera.
 
+Matices del resto de cabeceras:
+
+- **`frame-ancestors`:** si existe, el navegador ignora `X-Frame-Options`. Con `*`, `https:` o `http:` no protege y resta como ausente.
+- **`Referrer-Policy`:** de una lista manda el último valor reconocido. `origin-when-cross-origin` es «mejorable» (−2), y un valor desconocido cuenta como ausente.
+
 ### 5.3 Topes de nota
 
 Algunos fallos son tan graves que la nota no puede ser alta, aunque el resto esté bien (criterio similar al de SSL Labs).

@@ -35,7 +35,7 @@ _META_LIMITATION = (
 _REFERENCE = "https://developer.mozilla.org/es/docs/Web/HTTP/Guides/CSP"
 
 # Fuentes que permiten cargar código desde cualquier servidor.
-_ANY_HOST = frozenset({"*", "http:", "https:", "http://*", "https://*"})
+ANY_HOST = frozenset({"*", "http:", "https:", "http://*", "https://*"})
 # Un nonce o un hash válidos; si están mal escritos, el navegador no los tiene en
 # cuenta. La política llega aquí en minúsculas.
 _NONCE_OR_HASH = re.compile(r"'(nonce|sha256|sha384|sha512)-[a-z0-9+/_-]+={0,2}'")
@@ -132,7 +132,7 @@ def _allows_eval(sources: tuple[str, ...] | None) -> bool:
 def _allows_any_host(sources: tuple[str, ...] | None) -> bool:
     if sources is None:
         return True
-    return "'strict-dynamic'" not in sources and not _ANY_HOST.isdisjoint(sources)
+    return "'strict-dynamic'" not in sources and not ANY_HOST.isdisjoint(sources)
 
 
 def _allows_data(sources: tuple[str, ...] | None) -> bool:
@@ -153,7 +153,7 @@ def _neutralizes_inline(policies: tuple[Policy, ...]) -> bool:
 
 def _restricts_objects(policy: Policy) -> bool:
     sources = _sources(policy, "object-src", "default-src")
-    return sources is not None and _ANY_HOST.isdisjoint(sources)
+    return sources is not None and ANY_HOST.isdisjoint(sources)
 
 
 def _problems(policies: tuple[Policy, ...]) -> list[str]:

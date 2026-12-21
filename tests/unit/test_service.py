@@ -224,3 +224,11 @@ async def test_the_http_check_reaches_the_rules() -> None:
     report = await analyze(FakeSite(http_check=HttpCheck.NO_REDIRECT))
 
     assert (report.results[0].status, report.score) == (Status.IMPROVABLE, 95)
+
+
+@pytest.mark.asyncio
+async def test_only_the_results_that_subtract_carry_fixes() -> None:
+    report = await analyze(FakeSite((("referrer-policy", "no-referrer"),)))
+
+    assert all(("nginx" in r.fixes) == (r.points > 0) for r in report.results)
+    assert any(r.fixes for r in report.results)

@@ -1,6 +1,8 @@
 """Fixtures de los tests de la API."""
 
+import ssl
 from collections.abc import AsyncIterator, Callable
+from pathlib import Path
 
 import httpx
 import pytest
@@ -21,6 +23,7 @@ from tests.integration.database import (
     explain_missing_configuration,
     owner_settings,
 )
+from tests.integration.tls import PUBLIC_DOMAIN, CertificateAuthority
 
 
 class Sample(BaseModel):
@@ -126,3 +129,21 @@ def run_migrations(owner: Settings, monkeypatch: pytest.MonkeyPatch) -> None:
 def migrated_database(owner_config: Settings, monkeypatch: pytest.MonkeyPatch) -> None:
     """Garantiza que las migraciones están aplicadas antes del test."""
     run_migrations(owner_config, monkeypatch)
+
+
+@pytest.fixture(scope="module")
+def authority(tmp_path_factory: pytest.TempPathFactory) -> CertificateAuthority:
+    """Autoridad de certificación de prueba, creada una vez por módulo."""
+    return CertificateAuthority.create(tmp_path_factory.mktemp("ca"))
+
+
+@pytest.fixture(scope="module")
+def certificate(authority: CertificateAuthority) -> tuple[Path, Path]:
+    """Certificado y clave del dominio público de pruebas."""
+    return authority.issue(PUBLIC_DOMAIN)
+
+
+@pytest.fixture(scope="module")
+def trusted(authority: CertificateAuthority) -> ssl.SSLContext:
+    """Contexto TLS que solo confía en la CA de prueba."""
+    return ssl.create_default_context(cafile=str(authority.certificate))

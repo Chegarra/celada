@@ -5,8 +5,6 @@ from collections.abc import AsyncIterator
 
 import pytest
 import pytest_asyncio
-from alembic import command
-from alembic.config import Config
 from sqlalchemy import TableClause, column, delete, func, insert, select, table, text
 from sqlalchemy.exc import DBAPIError
 from sqlalchemy.ext.asyncio import AsyncEngine
@@ -91,5 +89,4 @@ def test_migrations_can_be_applied_twice(
     owner_config: Settings, monkeypatch: pytest.MonkeyPatch
 ) -> None:
     run_migrations(owner_config, monkeypatch)
-
-    command.upgrade(Config("alembic.ini"), "head")
+    run_migrations(owner_config, monkeypatch)

@@ -13,6 +13,7 @@ from sqlalchemy.ext.asyncio import create_async_engine
 from sqlalchemy.pool import NullPool
 
 from app.config import Settings
+from app.db import models  # noqa: F401  (registra las tablas en Base.metadata)
 from app.db.base import Base
 
 target_metadata = Base.metadata

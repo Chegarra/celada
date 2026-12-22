@@ -7,21 +7,37 @@ mensajes internos ni los valores que envió el cliente.
 from http import HTTPStatus
 from typing import Any
 
+import structlog
 from fastapi import FastAPI, Request
 from fastapi.exceptions import RequestValidationError
 from fastapi.responses import JSONResponse
 from starlette.exceptions import HTTPException
 
+from app.scanner import errors
 from app.schemas import ProblemDetail
 
 MEDIA_TYPE = "application/problem+json"
 
 # Título y explicación por defecto de cada código.
 _MESSAGES: dict[int, tuple[str, str]] = {
+    403: ("Destino no permitido", "El destino no está permitido."),
     404: ("No encontrado", "El recurso solicitado no existe."),
     405: ("Método no permitido", "Este recurso no admite ese método HTTP."),
     422: ("Datos no válidos", "La petición no es válida."),
     500: ("Error interno", "Se ha producido un error inesperado."),
+    502: ("Respuesta no válida del destino", "No se pudo analizar la web."),
+    504: ("Tiempo agotado", "La web no respondió a tiempo."),
+}
+
+# Código HTTP de cada error del escáner (especificación 4.1).
+_SCANNER_STATUS: dict[type[errors.ScannerError], int] = {
+    errors.InvalidURLError: 422,
+    errors.DestinationNotAllowedError: 403,
+    errors.AnalysisNotFoundError: 404,
+    errors.DNSResolutionError: 502,
+    errors.ConnectionFailedError: 502,
+    errors.TooManyRedirectsError: 502,
+    errors.FetchTimeoutError: 504,
 }
 
 
@@ -66,10 +82,17 @@ def problem_responses(*statuses: int) -> dict[int | str, dict[str, Any]]:
     return {
         status: {
             "description": _MESSAGES[status][0],
-            "content": {MEDIA_TYPE: {"schema": schema}},
+            "content": {
+                MEDIA_TYPE: {"schema": {**schema, "examples": [_example(status)]}}
+            },
         }
         for status in statuses
     }
+
+
+def _example(status: int) -> dict[str, Any]:
+    title, detail = _MESSAGES[status]
+    return {"type": "about:blank", "title": title, "status": status, "detail": detail}
 
 
 def register_error_handlers(app: FastAPI) -> None:
@@ -84,6 +107,24 @@ def register_error_handlers(app: FastAPI) -> None:
         request: Request, error: RequestValidationError
     ) -> JSONResponse:
         return _problem(422, _describe_validation_error(error))
+
+    @app.exception_handler(errors.ScannerError)
+    async def handle_scanner(
+        request: Request, error: errors.ScannerError
+    ) -> JSONResponse:
+        status = _SCANNER_STATUS.get(type(error))
+        if status is None:
+            structlog.get_logger().error(
+                "error del escáner sin código HTTP",
+                error=type(error).__name__,
+                exc_info=error,
+            )
+            return _problem(500)
+        # Sin URL ni IP: los mensajes de estos errores ya son fijos o genéricos.
+        structlog.get_logger().warning(
+            "análisis rechazado", status=status, error=type(error).__name__
+        )
+        return _problem(status, str(error))
 
     @app.exception_handler(HTTPException)
     async def handle_http(request: Request, error: HTTPException) -> JSONResponse:

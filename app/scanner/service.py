@@ -11,6 +11,8 @@ from typing import Protocol
 from urllib.parse import urlsplit
 from uuid import uuid4
 
+import structlog
+
 from app.scanner import scoring
 from app.scanner.fetcher import SiteResponse
 from app.scanner.fixes import fixes_for
@@ -111,7 +113,7 @@ class AnalysisService:
         limitations = dict.fromkeys(
             text for result in results for text in result.limitations
         )
-        return AnalysisReport(
+        report = AnalysisReport(
             id=uuid4(),
             url=_without_query(url.url),
             final_url=_without_query(site.final_url.url),
@@ -127,6 +129,15 @@ class AnalysisService:
             limitations=tuple(limitations),
             headers=tuple(map(_safe_header, site.response.headers)),
         )
+        # Solo el dominio: nunca la URL completa (CONTRIBUTING, sección 6).
+        structlog.get_logger().info(
+            "análisis realizado",
+            host=url.host,
+            grade=report.grade.value,
+            score=report.score,
+            requests=report.requests_made,
+        )
+        return report
 
 
 def _summarize(results: Sequence[RuleResult]) -> Summary:

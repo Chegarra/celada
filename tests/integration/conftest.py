@@ -103,15 +103,23 @@ async def app_engine(app_config: Settings) -> AsyncIterator[AsyncEngine]:
 
 
 def run_migrations(owner: Settings, monkeypatch: pytest.MonkeyPatch) -> None:
-    """Ejecuta `alembic upgrade head` como propietario, igual que el servicio."""
-    monkeypatch.setenv("BD_USUARIO", owner.db_user)
-    monkeypatch.setenv("BD_CLAVE", owner.db_password.get_secret_value())
+    """Ejecuta `alembic upgrade head` como propietario, igual que el servicio.
+
+    Las variables del propietario solo existen mientras dura la migración: si se
+    quedaran puestas, los fixtures que se preparen después (como `app_config`)
+    conectarían con el usuario equivocado.
+    """
     configuration = Config("alembic.ini")
-    try:
-        command.upgrade(configuration, "head")
-    except (OperationalError, OSError) as error:
-        pytest.fail(f"No se puede conectar a PostgreSQL. {START_HINT}", pytrace=False)
-        raise AssertionError from error  # pragma: no cover
+    with monkeypatch.context() as patch:
+        patch.setenv("BD_USUARIO", owner.db_user)
+        patch.setenv("BD_CLAVE", owner.db_password.get_secret_value())
+        try:
+            command.upgrade(configuration, "head")
+        except (OperationalError, OSError) as error:
+            pytest.fail(
+                f"No se puede conectar a PostgreSQL. {START_HINT}", pytrace=False
+            )
+            raise AssertionError from error  # pragma: no cover
 
 
 @pytest.fixture

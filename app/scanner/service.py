@@ -5,15 +5,16 @@ todavía; el historial y la caché llegan en la fase 4.
 """
 
 from collections.abc import Callable, Sequence
-from dataclasses import dataclass, replace
+from dataclasses import replace
 from datetime import UTC, datetime
 from typing import Protocol
 from urllib.parse import urlsplit
-from uuid import UUID, uuid4
+from uuid import uuid4
 
 from app.scanner import scoring
 from app.scanner.fetcher import SiteResponse
 from app.scanner.fixes import fixes_for
+from app.scanner.report import AnalysisReport, Summary
 from app.scanner.rules.base import Rule, RuleContext, RuleResult, Status
 from app.scanner.rules.clickjacking import ClickjackingRule
 from app.scanner.rules.content_type import ContentTypeOptionsRule
@@ -50,55 +51,6 @@ class SiteFetcher(Protocol):
     async def __call__(self, url: ValidatedURL) -> SiteResponse:
         """Pide la URL, siguiendo sus redirecciones."""
         ...
-
-
-@dataclass(frozen=True)
-class Summary:
-    """Cuántas comprobaciones hay de cada clase. Las informativas no cuentan."""
-
-    correct: int
-    improvable: int
-    failed: int
-
-
-@dataclass(frozen=True)
-class AnalysisReport:
-    """Informe de un análisis (especificación 4.3).
-
-    No contiene nada que no se pueda guardar: las URLs van sin query ni fragmento y
-    las cookies, sin valor.
-
-    Attributes:
-        id: Identificador del análisis.
-        url: URL pedida.
-        final_url: URL que ha dado la respuesta evaluada.
-        redirects: URLs visitadas después de la pedida, en orden.
-        date: Momento del análisis, en UTC.
-        requests_made: Peticiones hechas a la web.
-        score: De 0 a 100.
-        grade: Nota, después de los topes.
-        applied_cap: Motivo del tope aplicado, o `None`.
-        summary: Recuento de las comprobaciones.
-        results: Una entrada por comprobación.
-        bonuses: Buenas prácticas adicionales detectadas.
-        limitations: Lo que el análisis no puede ver.
-        headers: Cabeceras de la respuesta final.
-    """
-
-    id: UUID
-    url: str
-    final_url: str
-    redirects: tuple[str, ...]
-    date: datetime
-    requests_made: int
-    score: int
-    grade: scoring.Grade
-    applied_cap: str | None
-    summary: Summary
-    results: tuple[RuleResult, ...]
-    bonuses: tuple[str, ...]
-    limitations: tuple[str, ...]
-    headers: tuple[tuple[str, str], ...]
 
 
 def _utc_now() -> datetime:

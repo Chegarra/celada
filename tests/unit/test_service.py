@@ -5,6 +5,7 @@ from functools import partial
 from uuid import UUID
 
 import pytest
+import structlog.testing
 
 from app.scanner import errors
 from app.scanner.fetcher import FetchedResponse, HttpCheck, SiteResponse, fetch_site
@@ -198,3 +199,22 @@ async def test_only_the_results_that_subtract_carry_fixes() -> None:
 
     assert all(("nginx" in r.fixes) == (r.points > 0) for r in report.results)
     assert any(r.fixes for r in report.results)
+
+
+@pytest.mark.asyncio
+async def test_the_analysis_is_logged_without_the_full_url() -> None:
+    site = FakeSite(final="https://example.com/ruta?token=secreto")
+
+    with structlog.testing.capture_logs() as logs:
+        await analyze(site, "https://example.com/ruta?token=secreto")
+
+    assert logs == [
+        {
+            "event": "análisis realizado",
+            "log_level": "info",
+            "host": "example.com",
+            "grade": "A",
+            "score": 100,
+            "requests": 2,
+        }
+    ]

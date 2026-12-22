@@ -56,3 +56,11 @@ class TooManyRedirectsError(ScannerError):
     def __init__(self) -> None:
         """Crea el error con su mensaje fijo."""
         super().__init__("Demasiadas redirecciones.")
+
+
+class AnalysisNotFoundError(ScannerError):
+    """No existe el análisis pedido. La API la traduce a un `404`."""
+
+    def __init__(self) -> None:
+        """Crea el error con su mensaje fijo."""
+        super().__init__("Análisis no encontrado.")

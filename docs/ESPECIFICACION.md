@@ -175,7 +175,7 @@ Campos principales (los nombres del JSON van en español porque los ve el usuari
 - `desde_cache`: `true` si el informe viene de la caché
 - `nota` (`A`–`F`), `puntuacion` (0–100)
 - `tope_aplicado`: `null`, o el motivo por el que la nota está limitada (por ejemplo, «Sin HTTPS: nota máxima D»)
-- `resumen`: número de comprobaciones correctas, mejorables y con fallos
+- `resumen`: `correctas`, `mejorables` y `con_fallos` (número de comprobaciones de cada clase; las informativas no cuentan)
 - `evolucion`: `null` si es el primer análisis de esa URL; si no, `nota_anterior`, `puntuacion_anterior`, `fecha_anterior` y `cambios` (comprobaciones que han mejorado o empeorado)
 - `resultados`: una entrada por comprobación, con:
   - `comprobacion` (por ejemplo, `strict-transport-security`)
@@ -188,7 +188,7 @@ Campos principales (los nombres del JSON van en español porque los ve el usuari
   - `referencia`: enlace a MDN u OWASP
 - `bonus`: lista de buenas prácticas adicionales detectadas (informativas, no suman puntos)
 - `limitaciones`: avisos sobre lo que el análisis no puede ver (por ejemplo, una CSP definida en `<meta>` dentro del HTML)
-- `cabeceras`: todas las cabeceras recibidas (para quien quiera revisarlas)
+- `cabeceras`: todas las cabeceras recibidas, como lista de `{ "nombre", "valor" }` porque pueden repetirse; las cookies van sin valor (para quien quiera revisarlas)
 
 ---
 

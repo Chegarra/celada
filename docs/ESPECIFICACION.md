@@ -322,6 +322,13 @@ En el peor caso son **12 peticiones**. Este máximo aparece en la página web y 
 ### 6.6 Cabeceras del propio servicio
 El servicio envía todas las cabeceras que recomienda y **debe sacar una A analizándose a sí mismo**. Es un detalle que se puede enseñar en el README y en LinkedIn.
 
+Cabeceras que envía en todas sus respuestas (`app/security_headers.py`):
+- `Content-Security-Policy` estricta: `default-src 'none'`, `script-src 'self'`, `style-src 'self'`, `img-src`, `font-src` y `connect-src` solo `'self'`, `base-uri 'none'`, `frame-ancestors 'none'`, `object-src 'none'`.
+- `Strict-Transport-Security: max-age=63072000; includeSubDomains` (siempre; sin `preload`).
+- `X-Content-Type-Options: nosniff`, `X-Frame-Options: DENY`, `Referrer-Policy: no-referrer` y `Permissions-Policy` (sin cámara, micrófono, geolocalización, pagos ni USB).
+- `Cross-Origin-Opener-Policy: same-origin` (bonus) y `Cross-Origin-Resource-Policy: same-origin`.
+- **Excepción:** `/docs`, `/redoc` y `/docs/oauth2-redirect` llevan una CSP más laxa, porque FastAPI los sirve con código de un CDN y un script en línea.
+
 Cómo se comprueba:
 - **En local y en CI:** un test de integración pide `/` y `/api/v1/salud` con el cliente de pruebas, pasa las cabeceras recibidas por las mismas reglas y la misma puntuación, como si se sirvieran por HTTPS, y exige una A. No se puede hacer con un análisis normal, porque el propio escáner rechaza `localhost` (protección SSRF), y eso es correcto.
 - **En la demo pública (si existe):** un análisis real de su propia URL. Si Caddy o la plataforma añaden una cabecera `Server`, debe ser sin versión.

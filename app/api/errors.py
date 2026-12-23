@@ -24,6 +24,7 @@ _MESSAGES: dict[int, tuple[str, str]] = {
     404: ("No encontrado", "El recurso solicitado no existe."),
     405: ("Método no permitido", "Este recurso no admite ese método HTTP."),
     422: ("Datos no válidos", "La petición no es válida."),
+    429: ("Demasiadas peticiones", "Se ha superado el límite de uso."),
     500: ("Error interno", "Se ha producido un error inesperado."),
     502: ("Respuesta no válida del destino", "No se pudo analizar la web."),
     504: ("Tiempo agotado", "La web no respondió a tiempo."),
@@ -34,6 +35,7 @@ _SCANNER_STATUS: dict[type[errors.ScannerError], int] = {
     errors.InvalidURLError: 422,
     errors.DestinationNotAllowedError: 403,
     errors.AnalysisNotFoundError: 404,
+    errors.RateLimitedError: 429,
     errors.DNSResolutionError: 502,
     errors.ConnectionFailedError: 502,
     errors.TooManyRedirectsError: 502,
@@ -121,10 +123,15 @@ def register_error_handlers(app: FastAPI) -> None:
             )
             return _problem(500)
         # Sin URL ni IP: los mensajes de estos errores ya son fijos o genéricos.
+        context: dict[str, str] = {}
+        headers: dict[str, str] | None = None
+        if isinstance(error, errors.RateLimitedError):
+            context["scope"] = error.scope
+            headers = {"Retry-After": str(error.retry_after)}
         structlog.get_logger().warning(
-            "análisis rechazado", status=status, error=type(error).__name__
+            "análisis rechazado", status=status, error=type(error).__name__, **context
         )
-        return _problem(status, str(error))
+        return _problem(status, str(error), headers)
 
     @app.exception_handler(HTTPException)
     async def handle_http(request: Request, error: HTTPException) -> JSONResponse:

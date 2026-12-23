@@ -18,6 +18,11 @@ from app.db.session import create_engine, create_session_factory
 from app.logs import configure_logging
 from app.middleware import RequestIdMiddleware
 from app.retention import purge_expired, run_purge_loop
+from app.scanner.limits import ReportCache, SlidingWindowLimiter
+from app.scanner.protection import AnalysisGuard
+
+CLIENT_WINDOW_SECONDS = 60
+TARGET_WINDOW_SECONDS = 3600
 
 
 def create_app(settings: Settings | None = None) -> FastAPI:
@@ -65,6 +70,14 @@ def create_app(settings: Settings | None = None) -> FastAPI:
         lifespan=lifespan,
     )
     app.state.session_factory = session_factory
+    app.state.trusted_proxies = settings.trusted_proxies
+    app.state.client_limiter = SlidingWindowLimiter(
+        settings.ip_limit_per_minute, CLIENT_WINDOW_SECONDS
+    )
+    app.state.guard = AnalysisGuard(
+        ReportCache(settings.cache_seconds),
+        SlidingWindowLimiter(settings.target_limit_per_hour, TARGET_WINDOW_SECONDS),
+    )
     app.add_middleware(RequestIdMiddleware)
     register_error_handlers(app)
     app.include_router(router)

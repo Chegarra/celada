@@ -2,12 +2,15 @@
 
 import uuid
 from collections.abc import AsyncIterator, Callable
+from contextlib import asynccontextmanager
+from ipaddress import ip_network
 
 import httpx
 import pytest
 import pytest_asyncio
 from fastapi import FastAPI
 from sqlalchemy import text
+from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.api.dependencies import get_site_fetcher
 from app.config import Settings
@@ -16,6 +19,7 @@ from app.scanner import errors
 from app.scanner.fetcher import SiteResponse
 from app.scanner.url_guard import ValidatedURL
 from tests.fakes import SECURE_HEADERS, FakeSite
+from tests.integration.database import RELAXED_LIMITS
 
 pytestmark = [
     pytest.mark.allow_hosts(["127.0.0.1"]),
@@ -50,17 +54,24 @@ class Api:
         """Cambia la web simulada."""
         self.site = site  # type: ignore[assignment]
 
-    async def analyze(self, url: str) -> httpx.Response:
+    async def analyze(
+        self,
+        url: str,
+        headers: dict[str, str] | list[tuple[str, str]] | None = None,
+    ) -> httpx.Response:
         """Pide un análisis y apunta su identificador para borrarlo después."""
-        response = await self.client.post("/api/v1/analisis", json={"url": url})
+        response = await self.client.post(
+            "/api/v1/analisis", json={"url": url}, headers=headers
+        )
         if response.status_code == 201:
             self.ids.append(response.json()["id"])
         return response
 
 
-@pytest_asyncio.fixture
-async def api(app_config: Settings) -> AsyncIterator[Api]:
-    application = create_app(app_config)
+@asynccontextmanager
+async def open_api(settings: Settings) -> AsyncIterator[Api]:
+    """La aplicación real con esa configuración y limpieza de lo que se guarda."""
+    application = create_app(settings)
     transport = httpx.ASGITransport(app=application, raise_app_exceptions=False)
     async with (
         application.router.lifespan_context(application),
@@ -75,6 +86,13 @@ async def api(app_config: Settings) -> AsyncIterator[Api]:
                     {"id": uuid.UUID(analysis_id)},
                 )
             await session.commit()
+
+
+@pytest_asyncio.fixture
+async def api(app_config: Settings) -> AsyncIterator[Api]:
+    """La aplicación sin límites ni caché que molesten."""
+    async with open_api(app_config.model_copy(update=RELAXED_LIMITS)) as value:
+        yield value
 
 
 async def test_a_new_analysis_returns_201_with_the_complete_report(api: Api) -> None:
@@ -224,7 +242,16 @@ async def test_the_documentation_describes_both_endpoints(api: Api) -> None:
     post = schema["paths"]["/api/v1/analisis"]["post"]
     get = schema["paths"]["/api/v1/analisis/{analysis_id}"]["get"]
 
-    assert set(post["responses"]) == {"201", "403", "422", "500", "502", "504"}
+    assert set(post["responses"]) == {
+        "200",
+        "201",
+        "403",
+        "422",
+        "429",
+        "500",
+        "502",
+        "504",
+    }
     assert set(get["responses"]) == {"200", "404", "422", "500"}
     assert post["summary"] == "Analizar una URL"
     assert get["summary"] == "Consultar un análisis guardado"
@@ -395,3 +422,256 @@ async def test_a_bad_history_request_is_a_422(
     assert response.status_code == 422
     assert response.json()["detail"] == detail
     assert api.site.requested == []
+
+
+# --- Límites y caché (F4-06) ----------------------------------------------------
+
+
+def limited(settings: Settings, **overrides: object) -> Settings:
+    """Configuración sin límites salvo lo que pide el test."""
+    return settings.model_copy(update={**RELAXED_LIMITS, **overrides})
+
+
+async def count_stored(api: Api, url: str) -> int:
+    async with api.app.state.session_factory() as session:
+        result = await session.execute(
+            text("SELECT count(*) FROM analyses WHERE url = :url"), {"url": url}
+        )
+        return int(result.scalar_one())
+
+
+async def test_the_client_over_the_ip_limit_gets_a_429_and_nothing_is_saved(
+    app_config: Settings,
+) -> None:
+    async with open_api(limited(app_config, ip_limit_per_minute=3)) as api:
+        for _ in range(3):
+            assert (await api.analyze(new_url())).status_code == 201
+        blocked = new_url("/cuarta")
+
+        response = await api.analyze(blocked)
+
+        assert response.status_code == 429
+        assert response.headers["content-type"] == "application/problem+json"
+        retry_after = int(response.headers["retry-after"])
+        assert 1 <= retry_after <= 60
+        assert response.json()["detail"] == (
+            "Demasiados análisis desde tu conexión. "
+            f"Inténtalo de nuevo en {retry_after} segundos."
+        )
+        assert await count_stored(api, blocked) == 0
+        assert len(api.site.requested) == 3
+
+
+async def test_invalid_and_cached_requests_also_use_the_ip_allowance(
+    app_config: Settings,
+) -> None:
+    async with open_api(limited(app_config, ip_limit_per_minute=2)) as api:
+        invalid = await api.client.post("/api/v1/analisis", json={"url": "ftp://x"})
+        missing = await api.client.post("/api/v1/analisis", json={})
+        blocked = await api.analyze(new_url())
+
+        assert (invalid.status_code, missing.status_code) == (422, 422)
+        assert blocked.status_code == 429
+
+
+async def test_a_forged_forwarded_header_does_not_skip_the_ip_limit(
+    app_config: Settings,
+) -> None:
+    async with open_api(limited(app_config, ip_limit_per_minute=1)) as api:
+        first = await api.analyze(new_url(), {"X-Forwarded-For": "198.51.100.1"})
+        second = await api.analyze(new_url(), {"X-Forwarded-For": "198.51.100.2"})
+
+        assert (first.status_code, second.status_code) == (201, 429)
+
+
+async def test_behind_a_trusted_proxy_each_forwarded_client_has_its_own_limit(
+    app_config: Settings,
+) -> None:
+    settings = limited(
+        app_config,
+        ip_limit_per_minute=1,
+        trusted_proxies=(ip_network("127.0.0.1/32"),),
+    )
+    async with open_api(settings) as api:
+        one = await api.analyze(new_url(), {"X-Forwarded-For": "198.51.100.1"})
+        other = await api.analyze(new_url(), {"X-Forwarded-For": "198.51.100.2"})
+        again = await api.analyze(new_url(), {"X-Forwarded-For": "198.51.100.1"})
+
+        assert (one.status_code, other.status_code, again.status_code) == (
+            201,
+            201,
+            429,
+        )
+
+
+async def test_a_domain_over_its_limit_gets_a_429_whoever_asks(
+    app_config: Settings,
+) -> None:
+    host = f"{uuid.uuid4().hex}.example.com"
+    async with open_api(limited(app_config, target_limit_per_hour=2)) as api:
+        for path in ("/a", "/b"):
+            api.site = FakeSite(final=f"https://{host}{path}")
+            assert (await api.analyze(f"https://{host}{path}")).status_code == 201
+
+        response = await api.analyze(
+            f"https://{host}/c", {"X-Forwarded-For": "203.0.113.9"}
+        )
+
+        assert response.status_code == 429
+        retry_after = int(response.headers["retry-after"])
+        assert 3590 <= retry_after <= 3600
+        assert response.json()["detail"].startswith(
+            "Se han hecho demasiados análisis de esta web."
+        )
+        assert len(api.site.requested) == 1  # solo el de /b: el tercero no conectó
+        assert await count_stored(api, f"https://{host}/c") == 0
+        assert (await api.analyze(new_url())).status_code == 201
+
+
+async def test_the_same_url_within_the_cache_time_is_served_from_the_cache(
+    app_config: Settings,
+) -> None:
+    url = new_url()
+    async with open_api(limited(app_config, cache_seconds=300)) as api:
+        first = await api.analyze(url)
+        requested = len(api.site.requested)
+
+        second = await api.analyze(url)
+
+        assert (first.status_code, second.status_code) == (201, 200)
+        assert "location" not in second.headers
+        assert first.json()["desde_cache"] is False
+        assert second.json() == {**first.json(), "desde_cache": True}
+        assert len(api.site.requested) == requested
+        assert await count_stored(api, url) == 1
+
+
+async def test_a_cached_report_can_be_read_by_its_id(app_config: Settings) -> None:
+    async with open_api(limited(app_config, cache_seconds=300)) as api:
+        url = new_url()
+        await api.analyze(url)
+
+        cached = (await api.analyze(url)).json()
+        stored = await api.client.get(f"/api/v1/analisis/{cached['id']}")
+
+        assert stored.status_code == 200
+        assert stored.json() == {**cached, "desde_cache": False}
+
+
+async def test_a_different_query_is_not_served_from_the_cache(
+    app_config: Settings,
+) -> None:
+    host = f"{uuid.uuid4().hex}.example.com"
+    async with open_api(limited(app_config, cache_seconds=300)) as api:
+        api.site = FakeSite(final=f"https://{host}/")
+        one = await api.analyze(f"https://{host}/?a=1")
+        two = await api.analyze(f"https://{host}/?a=2")
+        again = await api.analyze(f"https://{host}/?a=1")
+
+        assert (one.status_code, two.status_code, again.status_code) == (201, 201, 200)
+        assert again.json()["id"] == one.json()["id"] != two.json()["id"]
+        assert await count_stored(api, f"https://{host}/") == 2
+
+
+async def test_with_the_cache_off_every_request_is_analysed(
+    app_config: Settings,
+) -> None:
+    async with open_api(limited(app_config, cache_seconds=0)) as api:
+        url = new_url()
+
+        statuses = [(await api.analyze(url)).status_code for _ in range(2)]
+
+        assert statuses == [201, 201]
+        assert await count_stored(api, url) == 2
+
+
+async def test_a_cache_hit_does_not_spend_the_allowance_of_the_domain(
+    app_config: Settings,
+) -> None:
+    async with open_api(
+        limited(app_config, cache_seconds=300, target_limit_per_hour=1)
+    ) as api:
+        url = new_url()
+
+        statuses = [(await api.analyze(url)).status_code for _ in range(3)]
+
+        assert statuses == [201, 200, 200]
+
+
+async def test_a_failed_analysis_is_not_cached(app_config: Settings) -> None:
+    async with open_api(limited(app_config, cache_seconds=300)) as api:
+        url = new_url()
+
+        async def failing(target: ValidatedURL) -> SiteResponse:
+            raise errors.FetchTimeoutError
+
+        api.serve(failing)  # type: ignore[arg-type]
+        assert (await api.analyze(url)).status_code == 504
+        api.serve(FakeSite(final=url))
+
+        assert (await api.analyze(url)).status_code == 201
+
+
+async def test_the_second_analysis_of_a_cached_url_keeps_its_evolution(
+    app_config: Settings,
+) -> None:
+    host = f"{uuid.uuid4().hex}.example.com"
+    url = f"https://{host}/"
+    async with open_api(limited(app_config, cache_seconds=300)) as api:
+        api.site = FakeSite((), final=url)
+        first = (await api.analyze(url)).json()
+        api.site = FakeSite(final=url)
+        other = (await api.analyze(f"{url}?nuevo=1")).json()
+
+        cached = (await api.analyze(f"{url}?nuevo=1")).json()
+
+        assert first["evolucion"] is None
+        assert other["evolucion"]["id_anterior"] == first["id"]
+        assert cached["evolucion"] == other["evolucion"]
+
+
+async def test_several_forwarded_headers_are_read_as_one_list(
+    app_config: Settings,
+) -> None:
+    settings = limited(
+        app_config,
+        ip_limit_per_minute=1,
+        trusted_proxies=(ip_network("127.0.0.1/32"),),
+    )
+    async with open_api(settings) as api:
+        forged = ("X-Forwarded-For", "203.0.113.50")
+        one = await api.analyze(
+            new_url(), [forged, ("X-Forwarded-For", "198.51.100.1")]
+        )
+        other = await api.analyze(
+            new_url(), [forged, ("X-Forwarded-For", "198.51.100.2")]
+        )
+        again = await api.analyze(
+            new_url(), [forged, ("X-Forwarded-For", "198.51.100.1")]
+        )
+
+        assert (one.status_code, other.status_code, again.status_code) == (
+            201,
+            201,
+            429,
+        )
+
+
+async def test_a_report_that_could_not_be_saved_is_not_cached(
+    app_config: Settings, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    url = new_url()
+    async with open_api(limited(app_config, cache_seconds=300)) as api:
+        with monkeypatch.context() as patch:
+
+            async def broken(self: AsyncSession) -> None:
+                raise OSError
+
+            patch.setattr(AsyncSession, "commit", broken)
+            failed = await api.analyze(url)
+
+        retry = await api.analyze(url)
+
+        assert failed.status_code == 500
+        assert retry.status_code == 201
+        assert await count_stored(api, url) == 1

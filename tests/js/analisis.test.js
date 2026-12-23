@@ -404,3 +404,364 @@ test("en una página sin formulario el script no hace nada", () => {
 
   vm.runInNewContext(fs.readFileSync(SCRIPT, "utf8"), contexto);
 });
+
+// --- F5-04: filtros, detalle, correcciones, evolución y exportación ---------------
+
+const ID = "6f1c2a4e-8b7d-4c1e-9a52-3d0f5b7e9a10";
+const FIX = "add_header X-Content-Type-Options nosniff always;";
+
+function variados() {
+  return informe({
+    resultados: [
+      resultado({ comprobacion: "a-correcto", estado: "correcto", puntos: 0 }),
+      resultado({ comprobacion: "b-mejorable", estado: "mejorable", puntos: 2 }),
+      resultado({ comprobacion: "c-falta", estado: "falta" }),
+      resultado({ comprobacion: "d-riesgo", estado: "riesgo", puntos: 10 }),
+      resultado({ comprobacion: "e-info", estado: "informativo", puntos: 0 }),
+    ],
+  });
+}
+
+function visibles(pagina) {
+  return pagina.resultado
+    .byClass("tarjetas")[0]
+    .children.filter((celda) => !celda.hidden)
+    .map((celda) => celda.byTag("h3")[0].textContent);
+}
+
+function filtro(pagina, texto) {
+  const [boton] = pagina.resultado
+    .byClass("filtros")[0]
+    .byTag("button")
+    .filter((b) => b.textContent.startsWith(texto));
+  return boton;
+}
+
+// Filtros
+
+test("hay un filtro por estado con el número de comprobaciones de cada uno", async () => {
+  const pagina = await conRespuesta(201, variados());
+
+  const grupo = pagina.resultado.byClass("filtros")[0];
+  assert.equal(grupo.getAttribute("role"), "group");
+  assert.ok(grupo.getAttribute("aria-label"));
+  const textos = grupo.byTag("button").map((b) => b.textContent);
+  assert.deepEqual(textos, [
+    "Todas (5)",
+    "Con fallos (2)",
+    "Mejorables (1)",
+    "Correctas (1)",
+    "Informativas (1)",
+  ]);
+  assert.equal(filtro(pagina, "Todas").getAttribute("aria-pressed"), "true");
+  assert.equal(filtro(pagina, "Con fallos").getAttribute("aria-pressed"), "false");
+  assert.equal(filtro(pagina, "Con fallos").getAttribute("type"), "button");
+});
+
+test("solo hay filtros de los estados que existen", async () => {
+  const pagina = await conRespuesta(201, informe());
+
+  const textos = pagina.resultado.byClass("filtros")[0].byTag("button").map((b) => b.textContent);
+  assert.deepEqual(textos, ["Todas (2)", "Con fallos (1)", "Correctas (1)"]);
+});
+
+test("filtrar enseña solo esas tarjetas y lo anuncia", async () => {
+  const pagina = await conRespuesta(201, variados());
+
+  await filtro(pagina, "Con fallos").dispatch("click");
+
+  assert.deepEqual(visibles(pagina), ["c-falta", "d-riesgo"]);
+  assert.equal(filtro(pagina, "Con fallos").getAttribute("aria-pressed"), "true");
+  assert.equal(filtro(pagina, "Todas").getAttribute("aria-pressed"), "false");
+  const [cuenta] = pagina.resultado.byClass("filtros__cuenta");
+  assert.equal(cuenta.textContent, "Mostrando 2 de 5 comprobaciones.");
+  assert.equal(cuenta.getAttribute("aria-live"), "polite");
+
+  await filtro(pagina, "Mejorables").dispatch("click");
+  assert.deepEqual(visibles(pagina), ["b-mejorable"]);
+  assert.equal(cuenta.textContent, "Mostrando 1 de 5 comprobaciones.");
+
+  await filtro(pagina, "Correctas").dispatch("click");
+  assert.deepEqual(visibles(pagina), ["a-correcto"]);
+
+  await filtro(pagina, "Informativas").dispatch("click");
+  assert.deepEqual(visibles(pagina), ["e-info"]);
+
+  await filtro(pagina, "Todas").dispatch("click");
+  assert.equal(visibles(pagina).length, 5);
+  assert.equal(cuenta.textContent, "Mostrando 5 de 5 comprobaciones.");
+});
+
+test("un estado desconocido solo se ve en «Todas»", async () => {
+  const pagina = await conRespuesta(
+    201,
+    informe({ resultados: [resultado({ estado: "raro" }), resultado({ estado: "falta" })] }),
+  );
+
+  await filtro(pagina, "Con fallos").dispatch("click");
+
+  assert.equal(visibles(pagina).length, 1);
+});
+
+test("un análisis nuevo vuelve a «Todas»", async () => {
+  const respuestas = [respuesta(201, variados()), respuesta(201, variados())];
+  const pagina = cargar(async () => respuestas.shift());
+  await analizar(pagina);
+  await filtro(pagina, "Con fallos").dispatch("click");
+
+  await analizar(pagina);
+
+  assert.equal(visibles(pagina).length, 5);
+  assert.equal(filtro(pagina, "Todas").getAttribute("aria-pressed"), "true");
+});
+
+// Detalle desplegable
+
+test("cada tarjeta tiene un detalle desplegable con el valor recibido", async () => {
+  const pagina = await conRespuesta(
+    201,
+    informe({
+      resultados: [
+        resultado({ valor: "max-age=10", correcciones: {} }),
+        resultado({ valor: null, correcciones: {} }),
+      ],
+    }),
+  );
+
+  const detalles = pagina.resultado.byTag("details");
+  assert.equal(detalles.length, 2);
+  const [resumen] = detalles[0].byTag("summary");
+  assert.equal(resumen.textContent, "Ver detalle técnico");
+  assert.equal(detalles[0].children[0], resumen);
+  assert.match(detalles[0].textContent, /Valor recibido/);
+  assert.equal(detalles[0].byTag("code")[0].textContent, "max-age=10");
+  assert.match(detalles[1].textContent, /no envía esta cabecera/);
+  assert.equal(detalles[1].byTag("code").length, 0);
+});
+
+test("la referencia es un enlace seguro solo si es https", async () => {
+  const buena = await conRespuesta(
+    201,
+    informe({ resultados: [resultado({ referencia: "https://developer.mozilla.org/x" })] }),
+  );
+  const mala = await conRespuesta(
+    201,
+    informe({ resultados: [resultado({ referencia: "javascript:alert(1)" })] }),
+  );
+
+  const [enlace] = buena.resultado.byClass("tarjeta")[0].byTag("a");
+  assert.ok(enlace);
+  assert.equal(enlace.getAttribute("href"), "https://developer.mozilla.org/x");
+  assert.equal(enlace.getAttribute("rel"), "noopener noreferrer");
+  assert.equal(enlace.getAttribute("target"), null);
+  assert.equal(mala.resultado.byClass("tarjeta")[0].byTag("a").length, 0);
+  assert.match(mala.resultado.textContent, /javascript:alert\(1\)/);
+});
+
+test("el valor recibido hostil se muestra como texto", async () => {
+  const hostil = "<img src=x onerror=alert(1)>";
+  const pagina = await conRespuesta(
+    201,
+    informe({ resultados: [resultado({ valor: hostil })] }),
+  );
+
+  assert.equal(pagina.resultado.byTag("code")[0].textContent, hostil);
+  assert.ok(!pagina.document.created.some((n) => n.tag === "img"));
+});
+
+// Correcciones
+
+test("la corrección de nginx se muestra y se copia con un botón", async () => {
+  const pagina = await conRespuesta(201, informe());
+
+  const [bloque] = pagina.resultado.byClass("correccion");
+  assert.match(bloque.textContent, /nginx/);
+  assert.equal(bloque.byTag("pre")[0].textContent, FIX);
+  const [copiar] = bloque.byTag("button");
+  assert.equal(copiar.textContent, "Copiar");
+  assert.equal(copiar.getAttribute("type"), "button");
+  assert.match(copiar.getAttribute("aria-label"), /nginx/);
+
+  await copiar.dispatch("click");
+
+  assert.deepEqual(pagina.copiados, [FIX]);
+  assert.match(pagina.estado.textContent, /Corrección de nginx copiada/);
+  assert.equal(pagina.estado.className, "estado");
+});
+
+test("hay una corrección por cada servidor y ninguna si no hay", async () => {
+  const dos = await conRespuesta(
+    201,
+    informe({ resultados: [resultado({ correcciones: { nginx: "a", apache: "b" } })] }),
+  );
+  const ninguna = await conRespuesta(
+    201,
+    informe({ resultados: [resultado({ correcciones: {} })] }),
+  );
+
+  assert.deepEqual(dos.resultado.byClass("correccion").map((c) => c.byTag("pre")[0].textContent), ["a", "b"]);
+  assert.equal(ninguna.resultado.byClass("correccion").length, 0);
+});
+
+test("si no se puede copiar lo explica", async () => {
+  for (const navegador of [
+    { clipboard: { writeText: async () => { throw new Error("denegado"); } } },
+    {},
+  ]) {
+    const pagina = cargar(async () => respuesta(201, informe()), navegador);
+    await analizar(pagina);
+
+    await pagina.resultado.byClass("correccion")[0].byTag("button")[0].dispatch("click");
+
+    assert.match(pagina.estado.textContent, /No se pudo copiar/);
+    assert.ok(pagina.estado.className.split(" ").includes("estado--error"));
+  }
+});
+
+test("la corrección hostil se inserta como texto", async () => {
+  const hostil = "<script>alert(1)</script>";
+  const pagina = await conRespuesta(
+    201,
+    informe({ resultados: [resultado({ correcciones: { "<b>x</b>": hostil } })] }),
+  );
+
+  const [bloque] = pagina.resultado.byClass("correccion");
+  assert.equal(bloque.byTag("pre")[0].textContent, hostil);
+  assert.ok(bloque.textContent.includes("<b>x</b>"));
+  assert.ok(!pagina.document.created.some((n) => n.tag === "script" || n.tag === "b"));
+});
+
+// Evolución
+
+function conEvolucion(cambios = []) {
+  return informe({
+    evolucion: {
+      id_anterior: "0b9d3c1a-52e4-4f7b-8a16-7c2e4d9f1b33",
+      nota_anterior: "C",
+      puntuacion_anterior: 65,
+      fecha_anterior: "2026-12-14T09:00:00Z",
+      cambios,
+    },
+  });
+}
+
+test("sin análisis anterior no hay bloque de evolución", async () => {
+  const pagina = await conRespuesta(201, informe());
+
+  assert.equal(pagina.resultado.byClass("evolucion").length, 0);
+});
+
+test("la evolución dice «Antes · Ahora» con la nota, la puntuación y la fecha", async () => {
+  const pagina = await conRespuesta(201, conEvolucion());
+
+  const [bloque] = pagina.resultado.byClass("evolucion");
+  assert.match(bloque.textContent, /Antes: C · Ahora: B/);
+  assert.match(bloque.textContent, /65 → 80 puntos/);
+  assert.match(bloque.textContent, /14\/12\/2026/);
+  assert.match(bloque.textContent, /Sin cambios en las comprobaciones/);
+});
+
+test("la evolución lista qué ha mejorado y qué ha empeorado", async () => {
+  const pagina = await conRespuesta(
+    201,
+    conEvolucion([
+      { comprobacion: "strict-transport-security", tendencia: "mejora", estado_anterior: "falta", estado: "correcto", puntos_anteriores: 15, puntos: 0 },
+      { comprobacion: "referrer-policy", tendencia: "empeora", estado_anterior: "correcto", estado: "mejorable", puntos_anteriores: 0, puntos: 2 },
+      { comprobacion: "coop", tendencia: "mejora", estado_anterior: null, estado: "correcto", puntos_anteriores: 0, puntos: 0 },
+      { comprobacion: "vieja", tendencia: "mejora", estado_anterior: "falta", estado: null, puntos_anteriores: 5, puntos: 0 },
+    ]),
+  );
+
+  const [bloque] = pagina.resultado.byClass("evolucion");
+  const lineas = bloque.byTag("li").map((li) => li.textContent);
+  assert.equal(lineas.length, 4);
+  assert.match(lineas[0], /strict-transport-security/);
+  assert.match(lineas[0], /Mejora/);
+  assert.match(lineas[0], /Falta → Correcto/);
+  assert.match(lineas[0], /−15 puntos → 0 puntos/);
+  assert.match(lineas[1], /Empeora/);
+  assert.match(lineas[1], /Correcto → Mejorable/);
+  assert.match(lineas[2], /no existía → Correcto/);
+  assert.match(lineas[3], /Falta → ya no existe/);
+  assert.ok(bloque.byClass("cambio--mejora").length >= 1);
+  assert.equal(bloque.byClass("cambio--empeora").length, 1);
+  assert.doesNotMatch(bloque.textContent, /Sin cambios/);
+});
+
+test("una tendencia o un estado inesperados no ponen clases ajenas", async () => {
+  const pagina = await conRespuesta(
+    201,
+    conEvolucion([
+      { comprobacion: "x", tendencia: '"><b>', estado_anterior: "<i>", estado: "<u>", puntos_anteriores: 1, puntos: 0 },
+    ]),
+  );
+
+  for (const nodo of pagina.document.created) {
+    assert.match(nodo.className, /^[a-z0-9 _-]*$/);
+  }
+  assert.ok(!pagina.document.created.some((n) => ["b", "i", "u"].includes(n.tag)));
+});
+
+test("una fecha anterior ilegible se muestra tal cual, sin romper", async () => {
+  const informeRaro = conEvolucion();
+  informeRaro.evolucion.fecha_anterior = "ayer";
+
+  const pagina = await conRespuesta(201, informeRaro);
+
+  assert.match(pagina.resultado.byClass("evolucion")[0].textContent, /ayer/);
+});
+
+// Exportación
+
+test("hay enlaces para descargar el informe en HTML y en JSON", async () => {
+  const pagina = await conRespuesta(201, informe());
+
+  const enlaces = pagina.resultado.byClass("exportar")[0].byTag("a");
+  assert.deepEqual(
+    enlaces.map((a) => [a.textContent, a.getAttribute("href")]),
+    [
+      ["HTML", `/api/v1/analisis/${ID}/exportar?formato=html`],
+      ["JSON", `/api/v1/analisis/${ID}/exportar?formato=json`],
+    ],
+  );
+  for (const enlace of enlaces) {
+    assert.equal(enlace.getAttribute("download"), `celada-${ID}`.concat(enlace.textContent === "HTML" ? ".html" : ".json"));
+  }
+});
+
+test("un identificador que no es un UUID no genera enlaces", async () => {
+  const pagina = await conRespuesta(
+    201,
+    informe({ id: '../../x?formato=html"onclick="alert(1)' }),
+  );
+
+  assert.equal(pagina.resultado.byClass("exportar").length, 0);
+  assert.equal(pagina.resultado.byTag("a").filter((a) => /exportar/.test(a.getAttribute("href"))).length, 0);
+});
+
+test("con una sola comprobación el recuento va en singular", async () => {
+  const pagina = await conRespuesta(201, informe({ resultados: [resultado()] }));
+
+  assert.equal(
+    pagina.resultado.byClass("filtros__cuenta")[0].textContent,
+    "Mostrando 1 de 1 comprobación.",
+  );
+});
+
+test("una referencia http no se convierte en enlace", async () => {
+  const pagina = await conRespuesta(
+    201,
+    informe({ resultados: [resultado({ referencia: "http://ejemplo.com/x" })] }),
+  );
+
+  assert.equal(pagina.resultado.byClass("tarjeta")[0].byTag("a").length, 0);
+  assert.match(pagina.resultado.textContent, /http:\/\/ejemplo\.com\/x/);
+});
+
+test("el identificador debe ser un UUID completo para generar enlaces", async () => {
+  for (const id of [`x${ID}`, `${ID}x`, `${ID}"onclick="x`, ID.slice(1), ""]) {
+    const pagina = await conRespuesta(201, informe({ id }));
+
+    assert.equal(pagina.resultado.byClass("exportar").length, 0, id);
+  }
+});

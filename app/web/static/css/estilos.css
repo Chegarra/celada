@@ -93,6 +93,7 @@ a {
 a:focus-visible,
 button:focus-visible,
 input:focus-visible,
+summary:focus-visible,
 main:focus-visible {
   outline: 3px solid var(--acento);
   outline-offset: 3px;
@@ -397,6 +398,134 @@ button:disabled {
 
 .tarjeta__texto {
   margin: 0.6rem 0 0;
+}
+
+.exportar {
+  margin: 1rem 0 0;
+  font-weight: 600;
+}
+
+.enlace-boton {
+  display: inline-block;
+  margin-left: 0.5rem;
+  padding: 0.25rem 0.9rem;
+  border: 2px solid var(--enlace);
+  border-radius: var(--radio);
+  font-weight: 700;
+  text-decoration: none;
+}
+
+.evolucion {
+  margin-top: 1.5rem;
+  padding: 1rem 1.25rem;
+  border: 1px solid var(--borde);
+  border-radius: var(--radio);
+  background: var(--tarjeta);
+}
+
+.resultado .evolucion h2 {
+  margin-top: 0;
+}
+
+.evolucion__notas {
+  margin: 0;
+  font-family: var(--fuente-titulos);
+  font-size: 1.4rem;
+  font-weight: 700;
+}
+
+.evolucion .ayuda {
+  margin-top: 0.25rem;
+}
+
+.cambios {
+  display: grid;
+  gap: 0.5rem;
+  margin: 1rem 0 0;
+  padding: 0;
+  list-style: none;
+}
+
+.cambio {
+  padding-left: 0.75rem;
+  border-left: 4px solid var(--texto-suave);
+  overflow-wrap: anywhere;
+}
+
+.cambio--mejora { border-left-color: var(--nota-a); }
+.cambio--empeora { border-left-color: var(--nota-e); }
+
+.filtros {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.5rem;
+  margin-bottom: 1rem;
+}
+
+.filtro,
+.boton-secundario {
+  min-height: 2.5rem;
+  padding: 0.3rem 1rem;
+  border: 2px solid var(--enlace);
+  background: transparent;
+  color: var(--enlace);
+  font-size: 0.95rem;
+}
+
+.filtro[aria-pressed="true"] {
+  background: var(--acento);
+  border-color: var(--acento);
+  color: var(--sobre-acento);
+}
+
+.filtros__cuenta {
+  flex-basis: 100%;
+  margin: 0;
+  color: var(--texto-suave);
+  font-size: 0.9rem;
+}
+
+.tarjeta__detalle {
+  margin-top: 0.75rem;
+}
+
+.tarjeta__detalle summary {
+  color: var(--enlace);
+  cursor: pointer;
+  font-weight: 600;
+}
+
+.valor {
+  overflow-wrap: anywhere;
+}
+
+.correccion {
+  margin-top: 0.75rem;
+}
+
+.correccion__cabecera {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.5rem;
+}
+
+.correccion__servidor {
+  margin: 0;
+  font-weight: 600;
+}
+
+.correccion__codigo {
+  margin: 0.5rem 0 0;
+  padding: 0.75rem 1rem;
+  overflow-x: auto;
+  border: 1px solid var(--borde);
+  border-radius: var(--radio);
+  background: var(--fondo);
+  color: var(--texto);
+  font-size: 0.9rem;
 }
 
 .pie {

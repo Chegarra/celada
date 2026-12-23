@@ -344,3 +344,62 @@ def test_the_loading_spinner_stops_for_people_who_prefer_less_motion(css: str) -
 
 def test_errors_are_marked_with_a_border_and_not_only_with_colour(css: str) -> None:
     assert re.search(r"\.estado--error\s*\{[^}]*border:\s*2px solid", css)
+
+
+# --- Estilos de los filtros, el detalle, la evolución y la exportación (F5-04) --------
+
+
+@pytest.mark.parametrize(
+    "selector",
+    [
+        ".filtros",
+        ".filtro",
+        ".filtros__cuenta",
+        ".boton-secundario",
+        ".tarjeta__detalle",
+        ".correccion",
+        ".correccion__codigo",
+        ".evolucion",
+        ".cambio--mejora",
+        ".cambio--empeora",
+        ".exportar",
+        ".enlace-boton",
+    ],
+)
+def test_the_stylesheet_styles_every_class_the_script_creates(
+    css: str, selector: str
+) -> None:
+    assert re.search(rf"(^|[\s,]){re.escape(selector)}[\s,{{:\[]", css, re.MULTILINE)
+
+
+def test_the_script_only_uses_classes_the_stylesheet_knows(css: str) -> None:
+    script = read("js/analisis.js")
+    used = set(re.findall(r'elemento\(\s*"[a-z0-9]+",\s*"([a-z_ -]+)"', script))
+    used |= set(re.findall(r'"(?:nota|tarjeta|cambio)(?: |--)?[a-z-]*"', script))
+    classes = {c for group in used for c in group.strip('"').split()}
+    defined = set(re.findall(r"\.([a-z][a-z0-9_-]+)", css))
+    # Las clases que dependen del estado (`tarjeta--falta`…) se comprueban aparte.
+    missing = {c for c in classes if c not in defined and "--" not in c}
+
+    assert not missing, missing
+
+
+def test_the_active_filter_and_the_buttons_keep_a_readable_contrast(css: str) -> None:
+    pressed = re.search(r'\.filtro\[aria-pressed="true"\]\s*\{([^}]*)\}', css)
+
+    assert pressed
+    assert "background: var(--acento)" in pressed.group(1)
+    assert "color: var(--sobre-acento)" in pressed.group(1)
+    for theme in css_variables(css):
+        assert contrast(theme["--enlace"], theme["--tarjeta"]) >= 4.5
+
+
+def test_the_details_summary_shows_the_keyboard_focus(css: str) -> None:
+    assert re.search(r"summary:focus-visible", css)
+
+
+def test_a_long_fix_scrolls_instead_of_breaking_the_layout(css: str) -> None:
+    block = re.search(r"\.correccion__codigo\s*\{([^}]*)\}", css)
+
+    assert block
+    assert "overflow-x: auto" in block.group(1)

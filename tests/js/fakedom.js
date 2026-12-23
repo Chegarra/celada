@@ -150,7 +150,7 @@ function respuesta(status, cuerpo, cabeceras = {}) {
 
 // Carga la página falsa y ejecuta `analisis.js` como un script clásico.
 // `fetchImpl` recibe (ruta, opciones) y devuelve una respuesta falsa.
-function cargar(fetchImpl) {
+function cargar(fetchImpl, navegador) {
   const document = new FakeDocument();
   const formulario = document.add("form", "formulario");
   const campo = document.add("input", "url");
@@ -159,7 +159,11 @@ function cargar(fetchImpl) {
   const resultado = document.add("section", "resultado");
   resultado.hidden = true;
   const llamadas = [];
+  const copiados = [];
   const contexto = {
+    navigator: navegador || {
+      clipboard: { writeText: async (texto) => { copiados.push(texto); } },
+    },
     document,
     fetch: (ruta, opciones) => {
       llamadas.push({ ruta, opciones });
@@ -170,7 +174,9 @@ function cargar(fetchImpl) {
   vm.runInNewContext(fs.readFileSync(SCRIPT, "utf8"), contexto, {
     filename: "analisis.js",
   });
-  return { document, formulario, campo, boton, estado, resultado, llamadas };
+  return {
+    document, formulario, campo, boton, estado, resultado, llamadas, copiados,
+  };
 }
 
 module.exports = { cargar, respuesta, SCRIPT };

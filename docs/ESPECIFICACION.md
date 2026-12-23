@@ -157,7 +157,7 @@ Criterio: `422` significa «me has enviado algo incorrecto» y `403` significa �
 | `POST /api/v1/analisis` | Analiza una URL. Cuerpo: `{ "url": "https://ejemplo.com" }` | `201` con el informe nuevo · `200` con el informe en caché (`"desde_cache": true`) · `422` · `403` · `429` · `502` · `504` |
 | `GET /api/v1/analisis/{id}` | Devuelve un análisis guardado | `200` · `404` |
 | `GET /api/v1/analisis?url=…&limite=10` | Historial de análisis de una URL, del más reciente al más antiguo. Cada elemento es un resumen (`id`, `fecha`, `nota`, `puntuacion`, `url_final`); el detalle se pide por `id`. La URL se normaliza como al analizar (sin *query* ni fragmento) y no se hace ninguna petición a esa web. `limite` va de 1 a 50 | `200` (lista vacía si no hay análisis) · `422` |
-| `GET /api/v1/analisis/{id}/exportar?formato=html\|json` | Descarga el informe como archivo (`Content-Disposition: attachment`) | `200` · `404` · `422` |
+| `GET /api/v1/analisis/{id}/exportar?formato=html\|json` | Descarga el informe como archivo (`Content-Disposition: attachment; filename="celada-{id}.{formato}"`). `formato` es obligatorio. `json` es el mismo informe que devuelve la consulta, con su evolución | `200` · `404` · `422` |
 | `GET /api/v1/insignia?url=…` *(si da tiempo)* | SVG con la nota del **último análisis guardado**. Nunca lanza un análisis nuevo | `200` (si no hay análisis, muestra «sin analizar») |
 | `GET /api/v1/salud` | Estado del servicio | `200` `{ "estado": "ok" }` |
 | `GET /docs` y `GET /redoc` | Documentación interactiva (automática) | — |
@@ -328,7 +328,7 @@ Cómo se comprueba:
 
 ### 6.7 Exportación segura
 - Los valores de las cabeceras analizadas son **contenido no fiable**: pueden contener HTML o JavaScript malicioso.
-- La exportación HTML se genera con Jinja2 y escape automático. El archivo exportado es autocontenido (estilos incluidos, sin scripts) y lleva una CSP en `<meta>` que bloquea cualquier script.
+- La exportación HTML se genera con Jinja2 y escape automático. El archivo exportado es autocontenido (estilos incluidos, sin scripts) y lleva una CSP en `<meta>` que bloquea cualquier script. La CSP es `default-src 'none'` y solo permite el bloque de estilos por su hash (`style-src 'sha256-…'`), sin `unsafe-inline`; `base-uri` y `form-action` también en `'none'`. Una referencia que no sea `https://` se muestra como texto, no como enlace.
 - La página web muestra los valores siempre como texto (`textContent`), nunca como HTML (`innerHTML`).
 - La insignia SVG escapa todo el texto que incluye.
 

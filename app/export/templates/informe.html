@@ -1,0 +1,101 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<meta http-equiv="Content-Security-Policy" content="{{ csp }}">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Informe de Celada · {{ r.url }}</title>
+<style>{{ css | safe }}</style>
+</head>
+<body>
+<main>
+<header>
+<h1>Informe de Celada</h1>
+<p class="url">{{ r.url }}</p>
+{% if r.final_url != r.url %}<p class="url">Respuesta evaluada: {{ r.final_url }}</p>{% endif %}
+</header>
+
+<section class="resumen">
+<div class="nota nota-{{ r.grade.value }}" role="img" aria-label="Nota {{ r.grade.value }}">{{ r.grade.value }}</div>
+<div class="datos">
+<p><strong>Puntuación:</strong> {{ r.score }} / 100</p>
+{% if r.applied_cap %}<p><strong>Tope aplicado:</strong> {{ r.applied_cap }}</p>{% endif %}
+<p>{{ r.summary.correct }} correctas · {{ r.summary.improvable }} mejorables · {{ r.summary.failed }} con fallos</p>
+<p>Analizado el {{ r.date.strftime("%Y-%m-%d %H:%M") }} UTC con {{ r.requests_made }} peticiones.</p>
+</div>
+</section>
+
+{% if r.evolution %}
+<section>
+<h2>Evolución</h2>
+<p>Antes: {{ r.evolution.previous_grade.value }} ({{ r.evolution.previous_score }}) · Ahora: {{ r.grade.value }} ({{ r.score }})</p>
+<p>Análisis anterior: {{ r.evolution.previous_date.strftime("%Y-%m-%d %H:%M") }} UTC</p>
+{% if r.evolution.changes %}
+<ul>
+{% for change in r.evolution.changes %}
+<li>{{ change.check }}: {{ change.trend.value }} ({{ change.previous_status.value if change.previous_status else "—" }} → {{ change.status.value if change.status else "—" }}, {{ change.previous_points }} → {{ change.points }} puntos)</li>
+{% endfor %}
+</ul>
+{% else %}
+<p>Ninguna comprobación ha cambiado.</p>
+{% endif %}
+</section>
+{% endif %}
+
+<section>
+<h2>Comprobaciones</h2>
+{% for result in r.results %}
+<section class="comprobacion estado-{{ result.status.value }}">
+<h3>{{ result.check }}<span class="etiqueta">{{ result.status.value }}</span></h3>
+{% if result.points %}<p><strong>Puntos restados:</strong> {{ result.points }}</p>{% endif %}
+{% if result.value is not none %}<p><strong>Valor recibido:</strong></p>
+<pre>{{ result.value }}</pre>{% endif %}
+<p>{{ result.explanation }}</p>
+<p><strong>Recomendación:</strong> {{ result.recommendation }}</p>
+{% for server, snippet in result.fixes.items() %}
+<p><strong>Corrección para {{ server }}:</strong></p>
+<pre><code>{{ snippet }}</code></pre>
+{% endfor %}
+<p>{% if result.reference.startswith("https://") %}<a href="{{ result.reference }}" rel="noopener noreferrer">Más información</a>{% else %}Más información: {{ result.reference }}{% endif %}</p>
+</section>
+{% endfor %}
+</section>
+
+{% if r.bonuses %}
+<section>
+<h2>Buenas prácticas adicionales</h2>
+<ul>{% for bonus in r.bonuses %}<li>{{ bonus }}</li>{% endfor %}</ul>
+</section>
+{% endif %}
+
+{% if r.limitations %}
+<section>
+<h2>Limitaciones</h2>
+<ul>{% for limitation in r.limitations %}<li>{{ limitation }}</li>{% endfor %}</ul>
+</section>
+{% endif %}
+
+{% if r.redirects %}
+<section>
+<h2>Redirecciones</h2>
+<ol>{% for redirect in r.redirects %}<li>{{ redirect }}</li>{% endfor %}</ol>
+</section>
+{% endif %}
+
+<section>
+<h2>Cabeceras recibidas</h2>
+<table>
+<thead><tr><th>Nombre</th><th>Valor</th></tr></thead>
+<tbody>
+{% for header in r.headers %}
+<tr><td>{{ header.name }}</td><td>{{ header.value }}</td></tr>
+{% endfor %}
+</tbody>
+</table>
+<p>Las cookies se muestran sin su valor.</p>
+</section>
+
+<p class="pie">Informe generado por Celada. Los valores de las cabeceras vienen de la web analizada y se muestran como texto.</p>
+</main>
+</body>
+</html>

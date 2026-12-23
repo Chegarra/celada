@@ -1,6 +1,6 @@
 [project]
 name = "celada"
-version = "0.1.0"
+version = "1.0.0"
 description = "Escáner de cabeceras de seguridad HTTP: analiza una URL y le pone nota de la A a la F."
 readme = "README.md"
 license = "MIT"

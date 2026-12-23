@@ -200,7 +200,7 @@ La puntuación se ha contrastado con Mozilla HTTP Observatory en 22 webs públic
 
 ## Próximos pasos
 
-**Para cerrar la versión 1.0:** `CHANGELOG` y etiqueta `v1.0.0`.
+**Para cerrar la versión 1.0:** la etiqueta `v1.0.0` y su release en GitHub (el [`CHANGELOG`](CHANGELOG.md) ya está).
 
 **Versión 1.1:** exportación en PDF y enlace permanente a cada informe, insignia SVG con la nota, correcciones para Apache, Caddy, Netlify y helmet, tests de mutación con `mutmut`, Trivy y SBOM en el CI, firewall de salida en local, demo pública en un VPS, y una CLI y una GitHub Action que hagan fallar el CI si la nota baja de un umbral.
 

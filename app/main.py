@@ -68,7 +68,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     app = FastAPI(
         title="Celada",
         description="Escáner de cabeceras de seguridad HTTP.",
-        version="0.1.0",
+        version="1.0.0",
         lifespan=lifespan,
     )
     app.state.session_factory = session_factory

@@ -20,6 +20,7 @@ from app.middleware import RequestIdMiddleware
 from app.retention import purge_expired, run_purge_loop
 from app.scanner.limits import ReportCache, SlidingWindowLimiter
 from app.scanner.protection import AnalysisGuard
+from app.web import register_web
 
 CLIENT_WINDOW_SECONDS = 60
 TARGET_WINDOW_SECONDS = 3600
@@ -81,4 +82,5 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     app.add_middleware(RequestIdMiddleware)
     register_error_handlers(app)
     app.include_router(router)
+    register_web(app)
     return app

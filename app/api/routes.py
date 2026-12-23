@@ -1,5 +1,6 @@
 """Endpoints de la API."""
 
+from enum import StrEnum
 from typing import Annotated
 from uuid import UUID
 
@@ -13,8 +14,10 @@ from app.api.dependencies import (
     SessionDep,
 )
 from app.api.errors import problem_responses
+from app.export.html import render_html
 from app.scanner.errors import AnalysisNotFoundError
 from app.scanner.evolution import evolution_of
+from app.scanner.repository import AnalysisRepository
 from app.scanner.service import without_query
 from app.scanner.url_guard import validate_url
 from app.schemas import (
@@ -23,6 +26,14 @@ from app.schemas import (
     HealthResponse,
     HistoryItemResponse,
 )
+
+
+class ExportFormat(StrEnum):
+    """Formatos en los que se descarga un informe."""
+
+    HTML = "html"
+    JSON = "json"
+
 
 MAX_HISTORY = 50
 DEFAULT_HISTORY = 10
@@ -104,10 +115,63 @@ async def get_analysis(
     analysis_id: UUID, repository: RepositoryDep
 ) -> AnalysisResponse:
     """Devuelve un análisis guardado."""
+    return await _stored_response(analysis_id, repository)
+
+
+async def _stored_response(
+    analysis_id: UUID, repository: AnalysisRepository
+) -> AnalysisResponse:
+    """El informe guardado con su evolución, o `AnalysisNotFoundError`."""
     report = await repository.get(analysis_id)
     if report is None:
         raise AnalysisNotFoundError
     return AnalysisResponse.from_report(report, await evolution_of(report, repository))
+
+
+@router.get(
+    "/analisis/{analysis_id}/exportar",
+    response_class=Response,
+    status_code=200,
+    summary="Exportar un análisis",
+    description=(
+        "Descarga el informe de un análisis guardado como archivo (`attachment`): "
+        "`json` es el mismo informe que devuelve la consulta, y `html` es un "
+        "documento autocontenido, sin scripts y con una CSP que bloquea cualquier "
+        "código. Los valores de las cabeceras analizadas se muestran siempre como "
+        "texto."
+    ),
+    responses={
+        **problem_responses(404, 422, 500),
+        200: {
+            "description": "El informe como archivo descargable.",
+            "content": {
+                "application/json": {"schema": AnalysisResponse.model_json_schema()},
+                "text/html": {"schema": {"type": "string"}},
+            },
+        },
+    },
+)
+async def export_analysis(
+    analysis_id: UUID,
+    export_format: Annotated[
+        ExportFormat,
+        Query(alias="formato", description="Formato del archivo: `html` o `json`."),
+    ],
+    repository: RepositoryDep,
+) -> Response:
+    """Devuelve un análisis guardado como archivo descargable."""
+    report = await _stored_response(analysis_id, repository)
+    if export_format is ExportFormat.HTML:
+        content, media_type = render_html(report), "text/html; charset=utf-8"
+    else:
+        content = report.model_dump_json(by_alias=True, indent=2)
+        media_type = "application/json"
+    filename = f"celada-{analysis_id}.{export_format.value}"
+    return Response(
+        content,
+        media_type=media_type,
+        headers={"Content-Disposition": f'attachment; filename="{filename}"'},
+    )
 
 
 @router.get(

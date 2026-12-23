@@ -241,6 +241,7 @@ async def test_the_documentation_describes_both_endpoints(api: Api) -> None:
     schema = (await api.client.get("/openapi.json")).json()
     post = schema["paths"]["/api/v1/analisis"]["post"]
     get = schema["paths"]["/api/v1/analisis/{analysis_id}"]["get"]
+    exported = schema["paths"]["/api/v1/analisis/{analysis_id}/exportar"]["get"]
 
     assert set(post["responses"]) == {
         "200",
@@ -253,6 +254,13 @@ async def test_the_documentation_describes_both_endpoints(api: Api) -> None:
         "504",
     }
     assert set(get["responses"]) == {"200", "404", "422", "500"}
+    assert set(exported["responses"]) == {"200", "404", "422", "500"}
+    assert set(exported["responses"]["200"]["content"]) == {
+        "application/json",
+        "text/html",
+    }
+    assert exported["summary"] == "Exportar un análisis"
+    assert exported["description"]
     assert post["summary"] == "Analizar una URL"
     assert get["summary"] == "Consultar un análisis guardado"
     for operation in (post, get):
@@ -675,3 +683,132 @@ async def test_a_report_that_could_not_be_saved_is_not_cached(
         assert failed.status_code == 500
         assert retry.status_code == 201
         assert await count_stored(api, url) == 1
+
+
+# --- Exportación (F4-07) --------------------------------------------------------
+
+
+async def export(api: Api, analysis_id: str, **params: str) -> httpx.Response:
+    return await api.client.get(
+        f"/api/v1/analisis/{analysis_id}/exportar", params=params
+    )
+
+
+async def test_the_json_export_is_the_stored_report_as_a_download(api: Api) -> None:
+    created = (await api.analyze(new_url())).json()
+
+    response = await export(api, created["id"], formato="json")
+
+    assert response.status_code == 200
+    assert response.headers["content-type"] == "application/json"
+    assert response.headers["content-disposition"] == (
+        f'attachment; filename="celada-{created["id"]}.json"'
+    )
+    assert response.json() == created
+
+
+async def test_the_html_export_is_a_complete_document_as_a_download(api: Api) -> None:
+    url = new_url("/pagina")
+    api.site = FakeSite((), final=url)
+    created = (await api.analyze(url)).json()
+
+    response = await export(api, created["id"], formato="html")
+
+    assert response.status_code == 200
+    assert response.headers["content-type"] == "text/html; charset=utf-8"
+    assert response.headers["content-disposition"] == (
+        f'attachment; filename="celada-{created["id"]}.html"'
+    )
+    assert response.text.startswith("<!DOCTYPE html>")
+    assert url in response.text
+    assert 'http-equiv="Content-Security-Policy"' in response.text
+    assert "content-security-policy" in response.text
+    assert f">{created['nota']}</div>" in response.text
+
+
+async def test_both_exports_include_the_evolution(api: Api) -> None:
+    host = f"{uuid.uuid4().hex}.example.com"
+    await analyze_site(api, host, ())
+    second = await analyze_site(api, host, SECURE_HEADERS)
+
+    as_json = (await export(api, str(second["id"]), formato="json")).json()
+    as_html = (await export(api, str(second["id"]), formato="html")).text
+
+    assert as_json["evolucion"] == second["evolucion"] is not None
+    assert "Antes: F" in as_html
+    assert "mejora" in as_html
+
+
+async def test_an_unknown_analysis_cannot_be_exported(api: Api) -> None:
+    for format_ in ("json", "html"):
+        response = await export(api, str(uuid.uuid4()), formato=format_)
+
+        assert response.status_code == 404
+        assert response.headers["content-type"] == "application/problem+json"
+        assert "content-disposition" not in response.headers
+
+
+@pytest.mark.parametrize(
+    ("params", "detail"),
+    [
+        ({}, "Datos no válidos en: formato."),
+        ({"formato": "pdf"}, "Datos no válidos en: formato."),
+        ({"formato": "HTML"}, "Datos no válidos en: formato."),
+        ({"formato": ""}, "Datos no válidos en: formato."),
+    ],
+)
+async def test_a_missing_or_unknown_format_is_a_422(
+    api: Api, params: dict[str, str], detail: str
+) -> None:
+    created = (await api.analyze(new_url())).json()
+
+    response = await export(api, created["id"], **params)
+
+    assert response.status_code == 422
+    assert response.json()["detail"] == detail
+    assert "content-disposition" not in response.headers
+
+
+async def test_an_id_that_is_not_a_uuid_cannot_be_exported(api: Api) -> None:
+    response = await export(api, "no-es-un-uuid", formato="json")
+
+    assert response.status_code == 422
+    assert response.json()["detail"] == "Datos no válidos en: analysis_id."
+
+
+MALICIOUS_HEADERS = (
+    ("x-evil", "<script>alert(1)</script>"),
+    ("server", '"><img src=x onerror=alert(1)>'),
+    ("content-security-policy", "</pre><script>alert(2)</script>"),
+    ("x-template", "{{ 31337 * 3 }}{% raw %}"),
+)
+
+
+async def test_malicious_headers_stay_text_in_both_exports(api: Api) -> None:
+    api.site = FakeSite(MALICIOUS_HEADERS, final=new_url())
+    created = (await api.analyze(new_url())).json()
+
+    as_html = await export(api, created["id"], formato="html")
+    as_json = await export(api, created["id"], formato="json")
+
+    assert "<script" not in as_html.text.lower()
+    assert "<img" not in as_html.text.lower()
+    assert "&lt;script&gt;alert(1)&lt;/script&gt;" in as_html.text
+    assert "{{ 31337 * 3 }}" in as_html.text
+    assert "94011" not in as_html.text  # lo que valdría si se evaluara
+    assert as_json.headers["content-type"] == "application/json"
+    assert as_json.json()["cabeceras"][0]["valor"] == "<script>alert(1)</script>"
+
+
+async def test_exporting_does_not_use_the_analysis_limits(
+    app_config: Settings,
+) -> None:
+    async with open_api(limited(app_config, ip_limit_per_minute=1)) as api:
+        created = (await api.analyze(new_url())).json()
+
+        statuses = [
+            (await export(api, created["id"], formato="json")).status_code
+            for _ in range(3)
+        ]
+
+        assert statuses == [200, 200, 200]

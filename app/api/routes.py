@@ -1,13 +1,25 @@
 """Endpoints de la API."""
 
+from typing import Annotated
 from uuid import UUID
 
-from fastapi import APIRouter, Response
+from fastapi import APIRouter, Query, Response
 
 from app.api.dependencies import RepositoryDep, ServiceDep, SessionDep
 from app.api.errors import problem_responses
 from app.scanner.errors import AnalysisNotFoundError
-from app.schemas import AnalysisRequest, AnalysisResponse, HealthResponse
+from app.scanner.evolution import evolution_of
+from app.scanner.service import without_query
+from app.scanner.url_guard import validate_url
+from app.schemas import (
+    AnalysisRequest,
+    AnalysisResponse,
+    HealthResponse,
+    HistoryItemResponse,
+)
+
+MAX_HISTORY = 50
+DEFAULT_HISTORY = 10
 
 router = APIRouter(prefix="/api/v1")
 
@@ -47,10 +59,11 @@ async def create_analysis(
 ) -> AnalysisResponse:
     """Analiza una URL y guarda el informe."""
     report = await service.analyze(request.url)
+    evolution = await evolution_of(report, repository)
     await repository.add(report)
     await session.commit()
     response.headers["Location"] = f"/api/v1/analisis/{report.id}"
-    return AnalysisResponse.from_report(report)
+    return AnalysisResponse.from_report(report, evolution)
 
 
 @router.get(
@@ -58,7 +71,10 @@ async def create_analysis(
     response_model=AnalysisResponse,
     status_code=200,
     summary="Consultar un análisis guardado",
-    description="Devuelve el informe de un análisis anterior, tal como se guardó.",
+    description=(
+        "Devuelve el informe de un análisis anterior, tal como se guardó. La "
+        "evolución es la que tenía respecto al análisis anterior de esa URL."
+    ),
     responses=problem_responses(404, 422, 500),
 )
 async def get_analysis(
@@ -68,4 +84,35 @@ async def get_analysis(
     report = await repository.get(analysis_id)
     if report is None:
         raise AnalysisNotFoundError
-    return AnalysisResponse.from_report(report)
+    return AnalysisResponse.from_report(report, await evolution_of(report, repository))
+
+
+@router.get(
+    "/analisis",
+    response_model=list[HistoryItemResponse],
+    status_code=200,
+    summary="Historial de una URL",
+    description=(
+        "Lista los análisis guardados de una URL, del más reciente al más antiguo. "
+        "La URL se normaliza como al analizar: se ignoran la query y el fragmento. "
+        "No hace ninguna petición a esa web."
+    ),
+    responses=problem_responses(422, 500),
+)
+async def list_analyses(
+    repository: RepositoryDep,
+    url: Annotated[str, Query(description="URL de la web, como al analizarla.")],
+    limit: Annotated[
+        int,
+        Query(
+            alias="limite",
+            ge=1,
+            le=MAX_HISTORY,
+            description=f"Cuántos análisis como máximo (hasta {MAX_HISTORY}).",
+        ),
+    ] = DEFAULT_HISTORY,
+) -> list[HistoryItemResponse]:
+    """Devuelve el historial de una URL."""
+    key = without_query(validate_url(url).url)
+    reports = await repository.history(key, limit)
+    return [HistoryItemResponse.from_report(report) for report in reports]

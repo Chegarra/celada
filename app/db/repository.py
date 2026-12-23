@@ -4,7 +4,7 @@ from typing import Any
 from uuid import UUID
 
 from pydantic import TypeAdapter
-from sqlalchemy import select
+from sqlalchemy import and_, or_, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.db.models import AnalysisRecord
@@ -68,3 +68,27 @@ class SqlAnalysisRepository:
         )
         documents = await self._session.scalars(query)
         return tuple(report_from_document(document) for document in documents)
+
+    async def previous(self, report: AnalysisReport) -> AnalysisReport | None:
+        """El análisis anterior de la misma URL, o `None` si es el primero.
+
+        Es el primero que aparece después de este informe en el orden de `history`
+        (fecha descendente y, si empatan, identificador ascendente).
+        """
+        query = (
+            select(AnalysisRecord.report)
+            .where(
+                AnalysisRecord.url == report.url,
+                or_(
+                    AnalysisRecord.date < report.date,
+                    and_(
+                        AnalysisRecord.date == report.date,
+                        AnalysisRecord.id > report.id,
+                    ),
+                ),
+            )
+            .order_by(AnalysisRecord.date.desc(), AnalysisRecord.id)
+            .limit(1)
+        )
+        document = await self._session.scalar(query)
+        return report_from_document(document) if document else None

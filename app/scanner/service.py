@@ -115,9 +115,9 @@ class AnalysisService:
         )
         report = AnalysisReport(
             id=uuid4(),
-            url=_without_query(url.url),
-            final_url=_without_query(site.final_url.url),
-            redirects=tuple(map(_without_query, site.redirects)),
+            url=without_query(url.url),
+            final_url=without_query(site.final_url.url),
+            redirects=tuple(map(without_query, site.redirects)),
             date=self._clock(),
             requests_made=site.requests_made,
             score=card.score,
@@ -149,8 +149,8 @@ def _summarize(results: Sequence[RuleResult]) -> Summary:
     )
 
 
-def _without_query(url: str) -> str:
-    """La query puede llevar tokens o datos personales (especificación 6.8)."""
+def without_query(url: str) -> str:
+    """Quita la query y el fragmento, que pueden llevar tokens (especificación 6.8)."""
     return urlsplit(url)._replace(query="", fragment="").geturl()
 
 

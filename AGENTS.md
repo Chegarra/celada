@@ -33,7 +33,7 @@ docker compose -f docker-compose.yml -f docker-compose.dev.yml up -d db   # Post
 uv run pre-commit install                 # activar los ganchos de Git (una vez)
 uv run uvicorn app.main:create_app --factory --reload   # arrancar en local (http://127.0.0.1:8000)
 BD_USUARIO=celada_owner BD_CLAVE=<BD_CLAVE_PROPIETARIO de .env> uv run alembic upgrade head   # migraciones, siempre como propietario
-uv run pytest                             # tests con cobertura
+uv run pytest                             # tests con cobertura (los del JavaScript necesitan Node.js)
 uv run ruff check . && uv run ruff format --check .   # lint y formato
 uv run mypy                               # tipos (modo estricto)
 uv run pre-commit run --all-files         # todas las comprobaciones de pre-commit

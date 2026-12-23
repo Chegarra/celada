@@ -28,9 +28,11 @@ def css() -> str:
 def test_the_page_runs_no_code_and_has_no_inline_styles(page: Document) -> None:
     tags = {element.tag for element in page.elements}
 
-    assert tags.isdisjoint(
-        {"script", "style", "iframe", "object", "embed", "form-data"}
-    )
+    assert tags.isdisjoint({"style", "iframe", "object", "embed", "form-data"})
+    # Solo se admite un script con `src` propio: nada de código en línea (ver
+    # también `tests/unit/test_web_script.py`).
+    for script in page.find("script"):
+        assert script.get("src").startswith("/static/js/")
     for element in page.elements:
         assert not element.has("style"), element.tag
         assert not any(name.startswith("on") for name in element.names), element.tag
@@ -111,14 +113,14 @@ def test_the_url_field_has_a_label_and_a_hint(page: Document) -> None:
         assert page.by_id(described)
 
 
-def test_the_button_is_disabled_and_says_why(page: Document) -> None:
-    button = next(b for b in page.find("button") if b.get("type") == "submit")
-    note = page.by_id(button.get("aria-describedby"))
+def test_the_button_is_enabled_and_has_no_pending_note(page: Document) -> None:
+    (button,) = [b for b in page.find("button") if b.get("type") == "submit"]
 
-    assert button.has("disabled")
+    assert not button.has("disabled")
+    assert button.get("id") == "analizar"
     assert "Analizar" in page.text_in("button")
-    assert note.tag in {"p", "small"}
-    assert "siguiente versión" in page.text_in(note.tag)
+    assert "siguiente versión" not in page.text
+    assert not button.has("aria-describedby")
 
 
 def test_the_regions_for_the_status_and_the_result_are_announced(
@@ -129,8 +131,22 @@ def test_the_regions_for_the_status_and_the_result_are_announced(
 
     assert status.get("role") == "status"
     assert status.get("aria-live") == "polite"
-    assert result.get("aria-live") == "polite"
+    # El resultado no es una región viva: el foco va a su título y el resumen se
+    # anuncia en `#estado`; así no se lee dos veces.
+    assert not result.has("aria-live")
+    assert result.get("aria-label")
     assert result.has("hidden")
+
+
+def test_without_javascript_the_page_says_so_and_links_to_the_api_docs(
+    page: Document,
+) -> None:
+    noscript = page.text_in("noscript")
+    links = [e for e in page.find("a") if e.get("href") == "/docs"]
+
+    assert "JavaScript" in noscript
+    assert len(links) == 1
+    assert "documentación" in noscript
 
 
 def test_every_image_has_alternative_text(page: Document) -> None:
@@ -280,3 +296,51 @@ def test_every_font_and_image_file_is_used(css: str, page: Document) -> None:
         for file in (STATIC / folder).iterdir():
             if file.suffix != ".txt":
                 assert file.name in used, file.name
+
+
+# --- Estilos del resultado (F5-02) ------------------------------------------------
+
+
+@pytest.mark.parametrize("grade", list(GRADES))
+def test_each_grade_class_uses_its_own_colour_variable(css: str, grade: str) -> None:
+    assert re.search(
+        rf"\.nota--{grade}\s*\{{\s*background:\s*var\(--nota-{grade}\)", css
+    )
+
+
+@pytest.mark.parametrize(
+    ("status", "variable"),
+    [
+        ("correcto", "--nota-a"),
+        ("mejorable", "--nota-c"),
+        ("falta", "--nota-e"),
+        ("riesgo", "--nota-f"),
+    ],
+)
+def test_each_card_status_has_a_border_and_a_readable_label(
+    css: str, status: str, variable: str
+) -> None:
+    assert f".tarjeta--{status} {{ border-left-color: var({variable}); }}" in css
+    assert re.search(
+        rf"\.tarjeta--{status} \.etiqueta \{{[^}}]*background: var\({variable}\);"
+        r"[^}]*color: var\(--sobre-nota\);",
+        css,
+    )
+
+
+def test_the_big_grade_text_is_readable_on_every_grade_colour(css: str) -> None:
+    block = re.search(r"\.nota-grande\s*\{([^}]*)\}", css)
+
+    assert block
+    assert "color: var(--sobre-nota)" in block.group(1)
+
+
+def test_the_loading_spinner_stops_for_people_who_prefer_less_motion(css: str) -> None:
+    reduced = css[css.index("prefers-reduced-motion") :]
+
+    assert "animation: girar" in css
+    assert re.search(r"\.cargando\s*\{\s*animation:\s*none;", reduced)
+
+
+def test_errors_are_marked_with_a_border_and_not_only_with_colour(css: str) -> None:
+    assert re.search(r"\.estado--error\s*\{[^}]*border:\s*2px solid", css)

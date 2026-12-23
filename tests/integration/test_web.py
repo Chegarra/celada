@@ -43,6 +43,7 @@ async def test_the_api_and_its_documentation_still_work(
 
 TYPES = {
     ".css": "text/css",
+    ".js": "text/javascript",
     ".woff2": "font/woff2",
     ".svg": "image/svg+xml",
     ".png": "image/png",

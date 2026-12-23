@@ -13,6 +13,8 @@ El logotipo dibuja una **celada** (casco del siglo XV) de perfil. La ranura de l
 | `celada-icono-transparente.svg` / `-512.png` | Solo el casco, para colocar sobre cualquier fondo |
 | `favicon.svg`, `favicon-32.png`, `apple-touch-icon.png` | Iconos del navegador para la página web |
 
+La página web (`app/web/static/img/`) usa copias de `celada-icono-transparente.svg`, `favicon.svg`, `favicon-32.png` y `apple-touch-icon.png`; un test comprueba que son idénticas a estas.
+
 Los SVG son la versión original; los PNG se generan a partir de ellos. El texto está convertido a trazos, así que no hace falta tener la tipografía instalada.
 
 ## Colores

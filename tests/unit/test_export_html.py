@@ -211,10 +211,12 @@ def test_a_reference_that_is_not_https_is_text_not_a_link() -> None:
 
 
 def test_template_syntax_in_a_value_is_not_evaluated() -> None:
-    html = render_html(AnalysisResponse.model_validate(malicious("{{ 7 * 7 }}")))
+    payload = "{{ 31337 * 3 }}"
 
-    assert "49" not in Page(html).content
-    assert "{{ 7 * 7 }}" in Page(html).content
+    html = render_html(AnalysisResponse.model_validate(malicious(payload)))
+
+    assert "94011" not in Page(html).content  # lo que valdría si se evaluara
+    assert payload in Page(html).content
 
 
 TEXT = st.text(

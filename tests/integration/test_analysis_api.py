@@ -780,7 +780,7 @@ MALICIOUS_HEADERS = (
     ("x-evil", "<script>alert(1)</script>"),
     ("server", '"><img src=x onerror=alert(1)>'),
     ("content-security-policy", "</pre><script>alert(2)</script>"),
-    ("x-template", "{{ 7 * 7 }}{% raw %}"),
+    ("x-template", "{{ 31337 * 3 }}{% raw %}"),
 )
 
 
@@ -794,8 +794,8 @@ async def test_malicious_headers_stay_text_in_both_exports(api: Api) -> None:
     assert "<script" not in as_html.text.lower()
     assert "<img" not in as_html.text.lower()
     assert "&lt;script&gt;alert(1)&lt;/script&gt;" in as_html.text
-    assert "{{ 7 * 7 }}" in as_html.text
-    assert "49" not in as_html.text.replace("49000", "")
+    assert "{{ 31337 * 3 }}" in as_html.text
+    assert "94011" not in as_html.text  # lo que valdría si se evaluara
     assert as_json.headers["content-type"] == "application/json"
     assert as_json.json()["cabeceras"][0]["valor"] == "<script>alert(1)</script>"
 

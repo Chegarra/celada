@@ -20,7 +20,7 @@
   <em>La página con el resultado real de analizar <code>github.com</code> el 23 de diciembre de 2026.</em>
 </p>
 
-> **Estado:** la versión 1.0 está casi terminada. Funcionan la API, la página web, la exportación y la protección del propio servicio. Faltan por cerrar el modelo de amenazas, la calibración de la puntuación y la publicación de `v1.0.0` (ver [próximos pasos](#próximos-pasos)). Este README solo describe lo que ya existe.
+> **Estado:** la versión 1.0 está casi terminada. Funcionan la API, la página web, la exportación y la protección del propio servicio. Faltan por cerrar la calibración de la puntuación y la publicación de `v1.0.0` (ver [próximos pasos](#próximos-pasos)). Este README solo describe lo que ya existe.
 
 ---
 
@@ -81,7 +81,7 @@ Los errores usan el formato Problem Details (RFC 9457).
 
 ## Seguridad del propio servicio
 
-Un escáner que visita las URLs que escribe cualquiera podría usarse para atacar redes internas. Por eso Celada se protege a sí misma desde el diseño. Las decisiones están razonadas en los [ADR](docs/adr/) y en el [registro de decisiones](docs/DECISIONES.md); el análisis de amenazas está en la [especificación](docs/ESPECIFICACION.md#610-modelo-de-amenazas).
+Un escáner que visita las URLs que escribe cualquiera podría usarse para atacar redes internas. Por eso Celada se protege a sí misma desde el diseño. Las decisiones están razonadas en los [ADR](docs/adr/) y en el [registro de decisiones](docs/DECISIONES.md); el [modelo de amenazas](docs/MODELO_AMENAZAS.md) recoge cada amenaza con su protección, dónde se comprueba y lo que todavía no protege.
 
 - **Contra SSRF:** valida todas las IPs a las que apunta un dominio y rechaza las internas, también las disfrazadas. Solo acepta `http` y `https` en los puertos 80 y 443, y sin usuario ni contraseña en la URL.
 - **Contra el DNS rebinding:** se conecta exactamente a la IP que ha validado, sin volver a preguntar al DNS ([ADR 0002](docs/adr/0002-conexion-a-la-ip-validada.md)).
@@ -200,7 +200,7 @@ La puntuación todavía **no está calibrada** frente a Mozilla HTTP Observatory
 
 ## Próximos pasos
 
-**Para cerrar la versión 1.0:** modelo de amenazas completo, calibración de la puntuación, `CHANGELOG` y etiqueta `v1.0.0`.
+**Para cerrar la versión 1.0:** calibración de la puntuación, `CHANGELOG` y etiqueta `v1.0.0`.
 
 **Versión 1.1:** exportación en PDF y enlace permanente a cada informe, insignia SVG con la nota, correcciones para Apache, Caddy, Netlify y helmet, tests de mutación con `mutmut`, Trivy y SBOM en el CI, firewall de salida en local, demo pública en un VPS, y una CLI y una GitHub Action que hagan fallar el CI si la nota baja de un umbral.
 
@@ -211,6 +211,7 @@ El trabajo pendiente está en el [backlog](docs/BACKLOG.md) y en las issues del 
 | Documento | Para quién | Qué contiene |
 | --- | --- | --- |
 | [Especificación](docs/ESPECIFICACION.md) | Cualquiera con interés técnico | Qué se construye, con todo el detalle |
+| [Modelo de amenazas](docs/MODELO_AMENAZAS.md) | Técnicos y revisores de seguridad | Qué amenazas hay, qué las impide y qué falta |
 | [Registro de decisiones](docs/DECISIONES.md) | Cualquiera | Qué se ha decidido y por qué, incluidas las propuestas descartadas |
 | [ADRs](docs/adr/) | Técnicos | Cada decisión técnica importante, con contexto, opciones y consecuencias |
 | [Backlog](docs/BACKLOG.md) | Técnicos | Las tareas del proyecto, por fases y prioridades |

@@ -35,6 +35,7 @@ def test_the_readme_links_to_the_documents_it_mentions() -> None:
     for expected in (
         "docs/ESPECIFICACION.md",
         "docs/DECISIONES.md",
+        "docs/MODELO_AMENAZAS.md",
         "docs/BACKLOG.md",
         "CONTRIBUTING.md",
         "LICENSE",

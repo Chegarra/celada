@@ -59,7 +59,7 @@ Honestidad sobre lo que **no** está hecho o tiene límites conocidos:
 - **`/docs` y `/redoc` cargan código de un CDN** (jsDelivr), con una CSP más laxa solo en esas rutas. El resto del servicio no usa ningún CDN.
 - **HSTS sin `preload`** y servicio sin HTTPS propio: en local se sirve por `http://localhost`. El HTTPS llegaría con un proxy delante.
 - **DNS del sistema:** la resolución usa el DNS del equipo; un DNS comprometido queda fuera de este modelo.
-- **Calibración:** los pesos de la puntuación no se han contrastado todavía con Mozilla HTTP Observatory (F6-03). Afecta a lo útil de la nota, no a la seguridad del servicio.
+- **Calibración limitada:** la puntuación se contrastó con Mozilla HTTP Observatory en 22 webs ([`CALIBRACION.md`](CALIBRACION.md)), pero una web con sistema antibots puede devolver a Celada una página de protección y recibir una nota que no es la suya. Afecta a lo útil de la nota, no a la seguridad del servicio.
 
 ## Cómo se comprueba
 

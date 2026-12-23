@@ -17,3 +17,6 @@ __pycache__/
 .coverage.*
 htmlcov/
 coverage.xml
+
+# Lista de webs y resultados de la calibración: no se publican (scripts/calibracion.py)
+.calibracion/

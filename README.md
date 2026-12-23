@@ -7,8 +7,20 @@
 </p>
 
 <p align="center">
-  🚧 <strong>Estado: en diseño.</strong> El código todavía no existe. Este README describe lo que se va a construir; se irá actualizando con lo que funcione de verdad.
+  <a href="https://github.com/Chegarra/celada/actions/workflows/ci.yml"><img src="https://github.com/Chegarra/celada/actions/workflows/ci.yml/badge.svg" alt="CI"></a>
+  <img src="https://img.shields.io/badge/python-3.15-blue" alt="Python 3.15">
+  <a href="LICENSE"><img src="https://img.shields.io/badge/licencia-MIT-green" alt="Licencia MIT"></a>
 </p>
+
+<p align="center">
+  <img src="docs/capturas/pagina.png" alt="La página de Celada con el resultado de analizar github.com: nota A, 90 de 100 puntos, filtros por estado y el detalle de una comprobación con su corrección para nginx" width="640">
+</p>
+
+<p align="center">
+  <em>La página con el resultado real de analizar <code>github.com</code> el 23 de diciembre de 2026.</em>
+</p>
+
+> **Estado:** la versión 1.0 está casi terminada. Funcionan la API, la página web, la exportación y la protección del propio servicio. Faltan por cerrar el modelo de amenazas, la calibración de la puntuación y la publicación de `v1.0.0` (ver [próximos pasos](#próximos-pasos)). Este README solo describe lo que ya existe.
 
 ---
 
@@ -21,8 +33,9 @@ Muchas webs, sobre todo de pequeñas empresas, no las configuran. No se nota a s
 **Celada** analiza esas cabeceras en segundos y devuelve:
 
 - una **nota de la A a la F** y una puntuación de 0 a 100;
-- para cada comprobación, **qué significa**, **qué riesgo supone** si falla y **cómo corregirlo**, en lenguaje sencillo;
-- la **línea de configuración lista para copiar** para arreglarlo.
+- para cada comprobación, **qué significa**, **cómo corregirla** y qué has dejado de cumplir;
+- la **línea de configuración para nginx lista para copiar**;
+- la **evolución** respecto al análisis anterior de la misma URL, y el informe **exportable** en HTML y JSON.
 
 Está pensada para dos públicos: alguien no técnico que quiere saber si su web está bien protegida, y el desarrollador que tiene que corregirla.
 
@@ -32,62 +45,166 @@ La **celada** es un casco medieval que protegía la cabeza. Las **cabeceras** (*
 
 Más detalles en el [registro de decisiones](docs/DECISIONES.md#por-qué-celada).
 
-## Qué comprobará
+## Qué comprueba y cómo puntúa
 
-| Comprobación | Para qué sirve |
+Se parte de **100 puntos** y cada fallo resta. Las cabeceras se evalúan sobre la respuesta final, tras seguir las redirecciones.
+
+| Comprobación | Correcto | Resta si no |
+| --- | --- | --- |
+| **HTTPS** | Se sirve por HTTPS y `http://` redirige | −5 si `http://` no redirige · −30 sin HTTPS |
+| **Strict-Transport-Security** | `max-age` de 180 días o más e `includeSubDomains` | −5 si es débil · −20 si falta |
+| **Content-Security-Policy** | Sin `unsafe-inline` ni `unsafe-eval` efectivos en scripts | −10 si es débil · −25 si falta |
+| **Protección contra *clickjacking*** | `X-Frame-Options` o `frame-ancestors` | −15 |
+| **X-Content-Type-Options** | `nosniff` | −5 |
+| **Referrer-Policy** | Un valor que no filtra la URL completa | −2 a −5 |
+| **Permissions-Policy** | Presente | −5 |
+| **Cookies** | `Secure`, `HttpOnly` y `SameSite` | −2 a −7 por cookie (máximo −15) |
+| **Exposición de información** | Sin versiones visibles | −5 por cabecera (máximo −10) |
+
+**Nota final:** A desde 90, B desde 75, C desde 60, D desde 45, E desde 30 y F por debajo. **Sin HTTPS no se puede sacar más de una D.** Además, el informe reconoce sin sumar puntos algunas buenas prácticas (HSTS con `preload`, cookies con prefijo `__Host-` y `Cross-Origin-Opener-Policy: same-origin`) y avisa de lo que el análisis no puede ver, como una CSP definida en una etiqueta `<meta>`, porque no se descarga el cuerpo de la página.
+
+Los pesos son una propuesta inicial, inspirada en criterios públicos como el OWASP Secure Headers Project y Mozilla HTTP Observatory (no se copia su puntuación). Están en un solo módulo, [`app/scanner/scoring.py`](app/scanner/scoring.py), y la tabla completa con todos los matices está en la [especificación](docs/ESPECIFICACION.md#5-comprobaciones-y-puntuación).
+
+## Cómo se usa
+
+Desde la **página web** (`http://localhost:8000`) o desde la **API**, documentada de forma interactiva en `/docs`:
+
+| Endpoint | Qué hace |
 | --- | --- |
-| HTTPS y redirección | Que la conexión vaya siempre cifrada |
-| Strict-Transport-Security | Que el navegador no vuelva nunca a una conexión sin cifrar |
-| Content-Security-Policy | Limitar qué código puede ejecutarse en la página (protege frente a XSS) |
-| Protección contra *clickjacking* | Que otra web no pueda meter la página en un marco para engañar al usuario |
-| X-Content-Type-Options | Que el navegador no «adivine» el tipo de un archivo |
-| Referrer-Policy | Qué información se envía a otras webs al seguir un enlace |
-| Permissions-Policy | Qué funciones del navegador (cámara, micrófono…) puede usar la página |
-| Cookies | Que las cookies vayan protegidas (`Secure`, `HttpOnly`, `SameSite`) |
-| Exposición de información | Que el servidor no revele versiones de su software |
+| `POST /api/v1/analisis` | Analiza una URL y guarda el informe |
+| `GET /api/v1/analisis?url=…` | Historial de análisis de una URL, sin hacer peticiones a esa web |
+| `GET /api/v1/analisis/{id}` | Un informe guardado, con su evolución |
+| `GET /api/v1/analisis/{id}/exportar?formato=html\|json` | Descarga el informe como archivo |
+| `GET /api/v1/salud` | Comprueba que el servicio está en marcha |
 
-Algunos fallos limitan la nota máxima: por ejemplo, **sin HTTPS no se puede sacar más de una D**. La tabla completa de pesos está en la [especificación](docs/ESPECIFICACION.md#5-comprobaciones-y-puntuación).
+Los errores usan el formato Problem Details (RFC 9457).
 
 ## Seguridad del propio servicio
 
-Un escáner que visita las URLs que escribe cualquiera podría usarse para atacar redes internas. Por eso Celada se protege a sí misma desde el diseño:
+Un escáner que visita las URLs que escribe cualquiera podría usarse para atacar redes internas. Por eso Celada se protege a sí misma desde el diseño. Las decisiones están razonadas en los [ADR](docs/adr/) y en el [registro de decisiones](docs/DECISIONES.md); el análisis de amenazas está en la [especificación](docs/ESPECIFICACION.md#610-modelo-de-amenazas).
 
-- **Contra SSRF:** valida todas las IPs a las que apunta un dominio y rechaza cualquier dirección interna, también las disfrazadas.
-- **Contra el DNS rebinding:** se conecta exactamente a la IP que ha validado, sin volver a preguntar al DNS.
-- **Cada redirección se valida** igual que la URL original.
-- **Uso responsable:** solo peticiones GET, como una visita normal; sin descargar la página, sin rastrear y sin probar ataques.
-- **Privacidad:** no guarda la parte de la URL que puede contener datos personales ni las IPs de quien la usa.
-- **Predica con el ejemplo:** el propio servicio debe sacar una **A** con sus propias reglas.
+- **Contra SSRF:** valida todas las IPs a las que apunta un dominio y rechaza las internas, también las disfrazadas. Solo acepta `http` y `https` en los puertos 80 y 443, y sin usuario ni contraseña en la URL.
+- **Contra el DNS rebinding:** se conecta exactamente a la IP que ha validado, sin volver a preguntar al DNS ([ADR 0002](docs/adr/0002-conexion-a-la-ip-validada.md)).
+- **Cada redirección se valida** igual que la URL original. Como máximo hace **12 peticiones GET** por análisis y no descarga el cuerpo de la página.
+- **Límites de uso:** 10 análisis por minuto por IP y 10 por hora por dominio, más una caché de 5 minutos ([ADR 0010](docs/adr/0010-limites-por-destino-y-cache.md)). Se llevan en memoria, así que el servicio debe ejecutarse con un solo proceso, como hace el `Dockerfile`.
+- **Predica con el ejemplo:** el propio servicio envía una CSP estricta, HSTS y el resto de cabeceras que recomienda, y **saca una A analizándose a sí mismo**. Un test pasa sus cabeceras por las mismas reglas que un análisis y exige esa nota ([`tests/integration/test_own_headers.py`](tests/integration/test_own_headers.py)). La única excepción es `/docs`, que FastAPI sirve con código de un CDN.
+- **Contra el XSS a través del informe:** las cabeceras de una web analizada son contenido no fiable. La página las inserta siempre como texto, y la exportación HTML usa escape automático y una CSP en `<meta>` que bloquea cualquier script ([ADR 0008](docs/adr/0008-pagina-interactiva-con-csp-estricta.md)).
+- **Base de datos con permisos mínimos:** la aplicación usa un usuario que solo puede leer, insertar y borrar; las migraciones las aplica otro usuario, el propietario del esquema ([ADR 0001](docs/adr/0001-postgresql-en-lugar-de-sqlite.md)).
+- **Contenedor endurecido:** usuario sin privilegios, sistema de archivos de solo lectura, sin capacidades, `no-new-privileges`, puerto publicado solo en `127.0.0.1` y PostgreSQL sin puertos publicados ni salida a Internet ([ADR 0004](docs/adr/0004-ejecucion-local-sin-exposicion.md)).
+- **Cadena de suministro:** gitleaks en pre-commit y en CI, `pip-audit` en CI y Dependabot.
 
-Todo esto está razonado en el [modelo de amenazas](docs/ESPECIFICACION.md#610-modelo-de-amenazas) y en las [decisiones técnicas](docs/DECISIONES.md).
+## Privacidad y uso responsable
 
-## Tecnología
+- Celada hace solo peticiones GET, como una visita normal. No descarga la página, no rastrea, no escanea puertos ni prueba ataques.
+- Se guarda la URL **sin parámetros ni fragmento**, porque pueden llevar datos personales; los valores de las cookies no se guardan; y **no se guarda la IP** de quien la usa (el límite por IP vive solo en memoria).
+- Los análisis se conservan **90 días por defecto**, con borrado automático que se puede configurar ([ADR 0009](docs/adr/0009-privacidad-y-retencion.md)).
+- Analiza solo webs propias o de las que tengas permiso para revisar.
 
-Python 3.15 · FastAPI · Pydantic · httpx · PostgreSQL · SQLAlchemy · Alembic · Docker · GitHub Actions · JavaScript sin frameworks.
+## Cómo ejecutarlo
 
-## Estado y hoja de ruta
+Celada está pensada para ejecutarse **en tu propio equipo**, no para exponerla a Internet. Mientras sea así, nadie más puede usarla.
 
-El desarrollo se organiza en **7 sesiones** y **6 fases**, cada una con un punto de control:
+### Con Docker (recomendado)
 
-1. **Base:** repositorio, herramientas, CI y Docker.
-2. **Seguridad de red:** protección contra SSRF y sus tests.
-3. **Análisis:** reglas y puntuación.
-4. **API y datos:** endpoints y PostgreSQL.
-5. **Web:** página interactiva.
-6. **Publicación:** documentación y versión `v1.0.0`.
-
-El trabajo pendiente está en el [backlog](docs/BACKLOG.md) y en las issues del repositorio.
-
-## Cómo se ejecutará
-
-Celada está pensada para ejecutarse en tu propio equipo con Docker:
+Necesitas Docker con Compose.
 
 ```bash
 cp .env.example .env
-docker compose up
+# Cambia en .env las tres contraseñas de ejemplo (BD_CLAVE, BD_CLAVE_PROPIETARIO y POSTGRES_PASSWORD).
+docker compose up --build
 ```
 
-y abrir `http://localhost:8000`. *(Estos pasos se confirmarán cuando exista el código.)*
+Después abre `http://localhost:8000`. Compose arranca PostgreSQL, aplica las migraciones y arranca la aplicación, que solo escucha en `127.0.0.1:8000`. Los datos viven en un volumen de Docker y sobreviven a los reinicios.
+
+### Sin Docker, para desarrollar
+
+Necesitas [uv](https://docs.astral.sh/uv/) (instala Python 3.15 en su propia carpeta, sin tocar el del sistema), Docker para la base de datos y Node.js para los tests del JavaScript.
+
+```bash
+cp .env.example .env
+uv sync
+docker compose -f docker-compose.yml -f docker-compose.dev.yml up -d db
+BD_USUARIO=celada_owner BD_CLAVE=<BD_CLAVE_PROPIETARIO de .env> uv run alembic upgrade head
+uv run uvicorn app.main:create_app --factory --reload
+```
+
+La aplicación queda en `http://127.0.0.1:8000`. La guía completa de trabajo está en [CONTRIBUTING.md](CONTRIBUTING.md).
+
+## Ejemplo
+
+```bash
+curl -s -X POST http://127.0.0.1:8000/api/v1/analisis \
+  -H 'Content-Type: application/json' \
+  -d '{"url": "https://github.com"}'
+```
+
+Respuesta real (`201`), con las comprobaciones correctas abreviadas:
+
+```json
+{
+  "id": "6d8f86fd-cbc2-4437-a550-a48229f58c42",
+  "url": "https://github.com/",
+  "url_final": "https://github.com/",
+  "redirecciones": [],
+  "fecha": "2026-12-23T15:46:16.331456Z",
+  "peticiones_realizadas": 2,
+  "desde_cache": false,
+  "nota": "A",
+  "puntuacion": 90,
+  "tope_aplicado": null,
+  "resumen": { "correctas": 8, "mejorables": 0, "con_fallos": 2 },
+  "evolucion": null,
+  "resultados": [
+    "…",
+    {
+      "comprobacion": "permissions-policy",
+      "estado": "falta",
+      "valor": null,
+      "puntos": 5,
+      "explicacion": "Limita qué funciones del navegador (cámara, micrófono, ubicación…) pueden usar tu web y los contenidos que incrusta.",
+      "recomendacion": "Desactiva lo que no uses, por ejemplo: Permissions-Policy: camera=(), microphone=(), geolocation=().",
+      "correcciones": {
+        "nginx": "add_header Permissions-Policy \"camera=(), microphone=(), geolocation=()\" always;"
+      },
+      "referencia": "https://developer.mozilla.org/en-US/docs/Web/HTTP/Reference/Headers/Permissions-Policy"
+    },
+    "…"
+  ],
+  "bonus": ["HSTS con «preload»."],
+  "limitaciones": [],
+  "cabeceras": ["…"]
+}
+```
+
+El campo `cabeceras` lista las que envió la web (las cookies, sin valor) y se ha abreviado aquí. Si la URL se había analizado antes, `evolucion` indica la nota anterior y qué comprobaciones han mejorado o empeorado.
+
+## Tests y calidad
+
+```bash
+uv run pytest                                   # tests con cobertura
+uv run ruff check . && uv run ruff format --check .   # lint y formato
+uv run mypy                                     # tipos, en modo estricto
+uv run pre-commit run --all-files               # todo lo anterior y gitleaks
+uv run pip-audit                                # vulnerabilidades en dependencias
+```
+
+- Más de **1 300 tests** de Python: unitarios, de integración con PostgreSQL real y de propiedades con **Hypothesis** sobre la validación de URLs. Ninguno sale a Internet: la red está bloqueada con `pytest-socket` y las respuestas de otras webs se simulan.
+- El JavaScript de la página se prueba con `node --test` y un DOM falso, lanzado desde `pytest`, sin dependencias de npm.
+- Cobertura de ramas con umbral mínimo del 85 %; hoy está en el 100 %. Los módulos de protección contra SSRF (`url_guard.py` y `fetcher.py`) se mantienen al 100 %.
+- Mypy en modo estricto, ruff y gitleaks en cada commit.
+- La integración continua ([`ci.yml`](.github/workflows/ci.yml)) ejecuta en trabajos independientes la calidad, los tests, la búsqueda de secretos y la construcción de la imagen Docker, con las acciones fijadas por hash.
+
+## Calibración
+
+La puntuación todavía **no está calibrada** frente a Mozilla HTTP Observatory. Es un paso pendiente de la versión 1.0; cuando se haga, las diferencias y su motivo se publicarán en `docs/CALIBRACION.md`.
+
+## Próximos pasos
+
+**Para cerrar la versión 1.0:** modelo de amenazas completo, calibración de la puntuación, `CHANGELOG` y etiqueta `v1.0.0`.
+
+**Versión 1.1:** exportación en PDF y enlace permanente a cada informe, insignia SVG con la nota, correcciones para Apache, Caddy, Netlify y helmet, tests de mutación con `mutmut`, Trivy y SBOM en el CI, firewall de salida en local, demo pública en un VPS, y una CLI y una GitHub Action que hagan fallar el CI si la nota baja de un umbral.
+
+El trabajo pendiente está en el [backlog](docs/BACKLOG.md) y en las issues del repositorio.
 
 ## Documentación
 

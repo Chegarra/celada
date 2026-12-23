@@ -1,10 +1,11 @@
 """Repositorio de análisis con SQLAlchemy asíncrono y PostgreSQL."""
 
+from datetime import datetime
 from typing import Any
 from uuid import UUID
 
 from pydantic import TypeAdapter
-from sqlalchemy import and_, or_, select
+from sqlalchemy import and_, delete, or_, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.db.models import AnalysisRecord
@@ -92,3 +93,10 @@ class SqlAnalysisRepository:
         )
         document = await self._session.scalar(query)
         return report_from_document(document) if document else None
+
+    async def delete_older_than(self, cutoff: datetime) -> int:
+        """Borra los informes anteriores a `cutoff`, sin confirmar la transacción."""
+        result = await self._session.execute(
+            delete(AnalysisRecord).where(AnalysisRecord.date < cutoff)
+        )
+        return int(result.rowcount)  # type: ignore[attr-defined]

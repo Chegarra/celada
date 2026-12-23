@@ -4,8 +4,10 @@ Se arranca como factoría, `uvicorn app.main:create_app --factory`, para que
 importar el módulo no cree nada.
 """
 
+import asyncio
 from collections.abc import AsyncIterator
-from contextlib import asynccontextmanager
+from contextlib import asynccontextmanager, suppress
+from functools import partial
 
 from fastapi import FastAPI
 
@@ -15,6 +17,7 @@ from app.config import Settings
 from app.db.session import create_engine, create_session_factory
 from app.logs import configure_logging
 from app.middleware import RequestIdMiddleware
+from app.retention import purge_expired, run_purge_loop
 
 
 def create_app(settings: Settings | None = None) -> FastAPI:
@@ -33,11 +36,27 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     settings = settings or Settings()
     configure_logging(settings.log_level)
     engine = create_engine(settings)
+    session_factory = create_session_factory(engine)
 
     @asynccontextmanager
     async def lifespan(app: FastAPI) -> AsyncIterator[None]:
-        yield
-        await engine.dispose()
+        purge = (
+            asyncio.create_task(
+                run_purge_loop(
+                    partial(purge_expired, session_factory, settings.retention_days)
+                )
+            )
+            if settings.auto_delete
+            else None
+        )
+        try:
+            yield
+        finally:
+            if purge:
+                purge.cancel()
+                with suppress(asyncio.CancelledError):
+                    await purge
+            await engine.dispose()
 
     app = FastAPI(
         title="Celada",
@@ -45,7 +64,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
         version="0.1.0",
         lifespan=lifespan,
     )
-    app.state.session_factory = create_session_factory(engine)
+    app.state.session_factory = session_factory
     app.add_middleware(RequestIdMiddleware)
     register_error_handlers(app)
     app.include_router(router)

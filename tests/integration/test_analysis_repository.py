@@ -165,6 +165,42 @@ async def test_a_tie_in_the_date_is_broken_by_the_id_like_the_history(
 
 
 @pytest.mark.asyncio
+async def test_delete_older_than_removes_only_what_is_before_the_cutoff(
+    sessions: AsyncSession,
+) -> None:
+    cutoff = NOW + timedelta(days=500)
+    old = await analyze(f"https://{new_host()}/", date=cutoff - timedelta(seconds=1))
+    older = await analyze(f"https://{new_host()}/", date=cutoff - timedelta(days=30))
+    exact = await analyze(f"https://{new_host()}/", date=cutoff)
+    recent = await analyze(f"https://{new_host()}/", date=cutoff + timedelta(days=1))
+    await save(sessions, old, older, exact, recent)
+    repository = SqlAnalysisRepository(sessions)
+
+    deleted = await repository.delete_older_than(cutoff)
+    await sessions.commit()
+
+    assert deleted >= 2
+    assert await repository.get(old.id) is None
+    assert await repository.get(older.id) is None
+    assert await repository.get(exact.id) == exact
+    assert await repository.get(recent.id) == recent
+    assert await repository.delete_older_than(cutoff) == 0
+
+
+@pytest.mark.asyncio
+async def test_delete_older_than_is_not_confirmed_until_the_caller_commits(
+    sessions: AsyncSession, app_engine: AsyncEngine
+) -> None:
+    report = await analyze(f"https://{new_host()}/", date=NOW - timedelta(days=9000))
+    await save(sessions, report)
+
+    await SqlAnalysisRepository(sessions).delete_older_than(NOW - timedelta(days=1))
+    await sessions.rollback()
+
+    assert await SqlAnalysisRepository(sessions).get(report.id) == report
+
+
+@pytest.mark.asyncio
 async def test_history_of_an_unknown_url_is_empty(sessions: AsyncSession) -> None:
     history = await SqlAnalysisRepository(sessions).history("https://no.example/", 5)
 

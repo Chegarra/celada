@@ -54,6 +54,9 @@ class FakeRepository:
     async def history(self, url: str, limit: int) -> tuple[AnalysisReport, ...]:
         raise NotImplementedError
 
+    async def delete_older_than(self, cutoff: datetime) -> int:
+        raise NotImplementedError
+
     def __init__(self, previous: AnalysisReport | None) -> None:
         """Prepara el análisis anterior que se devolverá."""
         self.previous_report = previous

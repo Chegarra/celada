@@ -4,6 +4,7 @@ El servicio depende de este `Protocol`, no de SQLAlchemy ni de PostgreSQL; la
 implementación está en `app/db/repository.py`.
 """
 
+from datetime import datetime
 from typing import Protocol
 from uuid import UUID
 
@@ -30,5 +31,12 @@ class AnalysisRepository(Protocol):
 
         «Anterior» sigue el orden de `history`: el siguiente que aparece después de
         este informe. El propio informe nunca se devuelve a sí mismo.
+        """
+        ...
+
+    async def delete_older_than(self, cutoff: datetime) -> int:
+        """Borra los informes anteriores a `cutoff` y devuelve cuántos son.
+
+        El informe que lleva exactamente esa fecha se conserva.
         """
         ...

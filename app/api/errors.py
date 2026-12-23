@@ -15,6 +15,7 @@ from starlette.exceptions import HTTPException
 
 from app.scanner import errors
 from app.schemas import ProblemDetail
+from app.security_headers import headers_for
 
 MEDIA_TYPE = "application/problem+json"
 
@@ -148,4 +149,6 @@ def register_error_handlers(app: FastAPI) -> None:
     # La traza la registra el servidor, que vuelve a recibir la excepción.
     @app.exception_handler(Exception)
     async def handle_unexpected(request: Request, error: Exception) -> JSONResponse:
-        return _problem(500)
+        # Esta respuesta la envía `ServerErrorMiddleware`, que está fuera del
+        # middleware de cabeceras de seguridad.
+        return _problem(500, headers=headers_for(request.url.path))

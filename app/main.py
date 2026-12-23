@@ -20,6 +20,7 @@ from app.middleware import RequestIdMiddleware
 from app.retention import purge_expired, run_purge_loop
 from app.scanner.limits import ReportCache, SlidingWindowLimiter
 from app.scanner.protection import AnalysisGuard
+from app.security_headers import SecurityHeadersMiddleware
 from app.web import register_web
 
 CLIENT_WINDOW_SECONDS = 60
@@ -80,6 +81,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
         SlidingWindowLimiter(settings.target_limit_per_hour, TARGET_WINDOW_SECONDS),
     )
     app.add_middleware(RequestIdMiddleware)
+    app.add_middleware(SecurityHeadersMiddleware)
     register_error_handlers(app)
     app.include_router(router)
     register_web(app)

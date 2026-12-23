@@ -20,7 +20,7 @@
   <em>La página con el resultado real de analizar <code>github.com</code> el 23 de diciembre de 2026.</em>
 </p>
 
-> **Estado:** la versión 1.0 está casi terminada. Funcionan la API, la página web, la exportación y la protección del propio servicio. Faltan por cerrar la calibración de la puntuación y la publicación de `v1.0.0` (ver [próximos pasos](#próximos-pasos)). Este README solo describe lo que ya existe.
+> **Estado:** la versión 1.0 está casi terminada. Funcionan la API, la página web, la exportación y la protección del propio servicio. Falta por cerrar la publicación de `v1.0.0` (ver [próximos pasos](#próximos-pasos)). Este README solo describe lo que ya existe.
 
 ---
 
@@ -196,11 +196,11 @@ uv run pip-audit                                # vulnerabilidades en dependenci
 
 ## Calibración
 
-La puntuación todavía **no está calibrada** frente a Mozilla HTTP Observatory. Es un paso pendiente de la versión 1.0; cuando se haga, las diferencias y su motivo se publicarán en `docs/CALIBRACION.md`.
+La puntuación se ha contrastado con Mozilla HTTP Observatory en 22 webs públicas (23 de diciembre de 2026), con los resultados anonimizados. De las 19 comparables, 10 sacan la misma letra y 17 quedan a una letra o menos; Celada es más exigente en `Referrer-Policy` y `Permissions-Policy`, que Observatory trata como bonus. Tres webs no son comparables porque su sistema antibots devolvió otra respuesta, y hay una diferencia que no sé explicar porque la API de Observatory no da el detalle por prueba. No se ha cambiado ningún peso. El detalle está en [`docs/CALIBRACION.md`](docs/CALIBRACION.md).
 
 ## Próximos pasos
 
-**Para cerrar la versión 1.0:** calibración de la puntuación, `CHANGELOG` y etiqueta `v1.0.0`.
+**Para cerrar la versión 1.0:** `CHANGELOG` y etiqueta `v1.0.0`.
 
 **Versión 1.1:** exportación en PDF y enlace permanente a cada informe, insignia SVG con la nota, correcciones para Apache, Caddy, Netlify y helmet, tests de mutación con `mutmut`, Trivy y SBOM en el CI, firewall de salida en local, demo pública en un VPS, y una CLI y una GitHub Action que hagan fallar el CI si la nota baja de un umbral.
 

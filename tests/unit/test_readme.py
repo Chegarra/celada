@@ -82,12 +82,12 @@ def test_the_readme_does_not_present_the_project_as_unbuilt() -> None:
 def test_the_readme_is_honest_about_what_is_still_pending() -> None:
     calibration = README[README.index("## Calibración") :]
 
-    assert "no está calibrada" in calibration
+    assert "no está calibrada" not in calibration
+    assert "](docs/CALIBRACION.md)" in calibration
     for pending in ("v1.0.0", "PDF", "mutmut", "Trivy", "demo pública"):
         assert pending in README
-    # Lo que aún no existe no puede enlazarse como si existiera.
-    assert not (ROOT / "docs/CALIBRACION.md").exists()
-    assert "](docs/CALIBRACION.md)" not in README
+    # Lo que se enlaza tiene que existir.
+    assert (ROOT / "docs/CALIBRACION.md").exists()
 
 
 def test_every_environment_variable_it_mentions_is_in_the_example_file() -> None:

@@ -291,13 +291,18 @@ class AnalysisResponse(_Output):
 
     @classmethod
     def from_report(
-        cls, report: AnalysisReport, evolution: Evolution | None = None
+        cls,
+        report: AnalysisReport,
+        evolution: Evolution | None = None,
+        *,
+        from_cache: bool = False,
     ) -> Self:
         """Convierte el informe del dominio en la respuesta de la API.
 
         Args:
             report: El informe.
             evolution: Su comparación con el análisis anterior, si lo hay.
+            from_cache: Si el informe viene de la caché y no se ha vuelto a analizar.
         """
         return cls(
             id=report.id,
@@ -306,7 +311,7 @@ class AnalysisResponse(_Output):
             redirects=list(report.redirects),
             date=report.date,
             requests_made=report.requests_made,
-            from_cache=False,
+            from_cache=from_cache,
             grade=report.grade,
             score=report.score,
             applied_cap=report.applied_cap,

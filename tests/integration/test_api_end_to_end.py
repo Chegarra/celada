@@ -34,6 +34,7 @@ from app.main import create_app
 from app.scanner import fetcher
 from app.scanner.fetcher import FetchedResponse, fetch_headers, fetch_site
 from app.scanner.url_guard import IPAddress, ValidatedURL, resolve_public_ips
+from tests.integration.database import RELAXED_LIMITS
 from tests.integration.tls import (
     PUBLIC_DOMAIN,
     CertificateAuthority,
@@ -161,7 +162,7 @@ async def running(app_config: Settings, world: World | None) -> AsyncIterator[Ap
 @pytest_asyncio.fixture
 async def real(app_config: Settings) -> AsyncIterator[Api]:
     """La aplicación con su cableado de producción: solo para lo que no abre red."""
-    async with running(app_config, None) as api:
+    async with running(app_config.model_copy(update=RELAXED_LIMITS), None) as api:
         yield api
 
 
@@ -173,7 +174,7 @@ async def world(trusted: ssl.SSLContext) -> World:
 @pytest_asyncio.fixture
 async def api(app_config: Settings, world: World) -> AsyncIterator[Api]:
     """La aplicación real con la web simulada de `world`."""
-    async with running(app_config, world) as value:
+    async with running(app_config.model_copy(update=RELAXED_LIMITS), world) as value:
         yield value
 
 
@@ -516,3 +517,56 @@ async def test_the_default_wiring_uses_the_real_fetcher(real: Api) -> None:
 
     assert get_site_fetcher not in override
     assert get_site_fetcher() is fetch_site
+
+
+# --- Límites y caché con el cableado real (F4-06) --------------------------------
+
+
+async def test_a_repeated_analysis_is_served_from_the_cache_without_connecting(
+    app_config: Settings, world: World, start_web: StartWeb
+) -> None:
+    web = await start_web()
+    async with running(app_config, world) as api:
+        first = await api.post(URL)
+
+        second = await api.post(URL)
+
+    assert (first.status_code, second.status_code) == (201, 200)
+    assert second.json() == {**first.json(), "desde_cache": True}
+    assert (len(web.https.requests), len(web.http.requests)) == (1, 1)
+
+
+async def test_the_domain_limit_stops_the_eleventh_real_analysis_before_connecting(
+    app_config: Settings, world: World, start_web: StartWeb
+) -> None:
+    web = await start_web()
+    settings = app_config.model_copy(
+        update={**RELAXED_LIMITS, "target_limit_per_hour": 10}
+    )
+    async with running(settings, world) as api:
+        statuses = [(await api.post(f"{URL}ruta{n}")).status_code for n in range(10)]
+        before = (len(web.https.requests), len(web.http.requests))
+
+        blocked = await api.post(f"{URL}ruta10")
+
+    assert statuses == [201] * 10
+    assert blocked.status_code == 429
+    assert 1 <= int(blocked.headers["retry-after"]) <= 3600
+    assert (len(web.https.requests), len(web.http.requests)) == before == (10, 10)
+
+
+async def test_the_ip_limit_stops_the_eleventh_request_of_the_minute(
+    app_config: Settings, world: World, start_web: StartWeb
+) -> None:
+    web = await start_web()
+    settings = app_config.model_copy(
+        update={**RELAXED_LIMITS, "ip_limit_per_minute": 10}
+    )
+    async with running(settings, world) as api:
+        statuses = [(await api.post(f"{URL}ruta{n}")).status_code for n in range(10)]
+
+        blocked = await api.post(f"{URL}ruta10")
+
+    assert statuses == [201] * 10
+    assert blocked.status_code == 429
+    assert len(web.https.requests) == 10

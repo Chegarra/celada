@@ -301,9 +301,10 @@ En el peor caso son **12 peticiones**. Este máximo aparece en la página web y 
 **Límites:**
 - Timeout de conexión de 5 s y total de 10 s por análisis.
 - **No descargar el cuerpo**: leer solo las cabeceras y cerrar la conexión (petición en *streaming*). Límite máximo de lectura de 1 MB por seguridad.
-- **Por IP del cliente:** 10 análisis por minuto (configurable).
-- **Por dominio de destino:** máximo 10 análisis reales por hora para un mismo dominio, sumando todos los clientes (configurable).
-- **Caché:** si la misma URL se analizó hace menos de 5 minutos, se devuelve ese informe (`200`, `"desde_cache": true`) sin volver a conectar.
+- **Por IP del cliente:** 10 análisis por minuto (configurable). Cuenta toda petición de análisis, también las que acaban en error o se sirven de la caché. Se aplica una ventana deslizante en memoria.
+- **Por dominio de destino:** máximo 10 análisis reales por hora para un mismo dominio, sumando todos los clientes (configurable). «Dominio» es el nombre de host exacto: `www.ejemplo.com` y `ejemplo.com` cuentan por separado. Se anota antes de conectar, también si el análisis falla; un acierto de caché no gasta cupo.
+- **Caché:** si la misma URL se analizó hace menos de 5 minutos, se devuelve ese informe (`200`, `"desde_cache": true`) sin volver a conectar. La clave es la URL normalizada **completa** (la *query* distingue un análisis de otro), pero solo su hash vive en memoria, hasta 256 informes. Un informe entra en la caché una vez guardado.
+- Los límites y la caché viven en la memoria de un solo proceso y se reinician con él.
 - `User-Agent` identificable y honesto: `Celada/1.0 (+https://github.com/Chegarra/celada)`.
 
 **Por qué estos límites aunque el proyecto no sea comercial:** el servicio lanza peticiones en nombre de personas anónimas. Sin un límite por destino, varias personas (o una sola con muchas IPs) podrían usarlo para saturar una web ajena o para ocultar el origen de su tráfico. Lo que está en juego es real aunque no haya clientes: la IP del servidor puede acabar en listas de bloqueo, el proveedor de hosting puede suspender la cuenta por abuso y el nombre de Kodix aparece en el `User-Agent` de cada petición. Además, la caché reduce el consumo, lo que importa en un plan de hosting gratuito o barato.
@@ -311,6 +312,7 @@ En el peor caso son **12 peticiones**. Este máximo aparece en la página web y 
 ### 6.4 IP del cliente detrás de un proxy
 - Por defecto, la IP del cliente es la de la conexión TCP y **no se confía en `X-Forwarded-For`**.
 - Si el servicio se despliega detrás de un proxy o de una plataforma (PaaS, CDN), se configura la lista de proxies de confianza (`PROXIES_CONFIANZA`) y solo entonces se lee la IP real de `X-Forwarded-For`.
+- Con la conexión de un proxy de confianza se recorre `X-Forwarded-For` de derecha a izquierda hasta la primera IP que no sea de confianza; lo que haya a su izquierda lo puede escribir el cliente. Una cabecera ausente o mal formada se ignora. Las IPv6 se agrupan por su prefijo /64.
 - Motivo: si se confía siempre en esa cabecera, cualquiera puede falsearla y saltarse el límite por IP; si nunca se confía estando detrás de un proxy, todos los clientes parecen la misma IP y el límite bloquea a todos a la vez.
 
 ### 6.5 Uso responsable

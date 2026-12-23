@@ -5,7 +5,13 @@ from uuid import UUID
 
 from fastapi import APIRouter, Query, Response
 
-from app.api.dependencies import RepositoryDep, ServiceDep, SessionDep
+from app.api.dependencies import (
+    ClientLimitDep,
+    GuardDep,
+    RepositoryDep,
+    ServiceDep,
+    SessionDep,
+)
 from app.api.errors import problem_responses
 from app.scanner.errors import AnalysisNotFoundError
 from app.scanner.evolution import evolution_of
@@ -46,24 +52,41 @@ async def health() -> HealthResponse:
         "Hace las peticiones necesarias a la web (como máximo 12, sin descargar el "
         "cuerpo), analiza sus cabeceras de seguridad y devuelve una nota de la A a "
         "la F con la explicación de cada comprobación. El informe se guarda y se "
-        "puede consultar después por su identificador."
+        "puede consultar después por su identificador. Si la misma URL se analizó "
+        "hace pocos minutos, devuelve ese informe con `desde_cache: true`, sin "
+        "volver a conectar. Hay un límite de análisis por IP y otro por dominio."
     ),
-    responses=problem_responses(403, 422, 500, 502, 504),
+    dependencies=[ClientLimitDep],
+    responses={
+        **problem_responses(403, 422, 429, 500, 502, 504),
+        200: {
+            "model": AnalysisResponse,
+            "description": "Informe reciente de la caché (`desde_cache: true`).",
+        },
+    },
 )
 async def create_analysis(
     request: AnalysisRequest,
     response: Response,
     service: ServiceDep,
+    guard: GuardDep,
     repository: RepositoryDep,
     session: SessionDep,
 ) -> AnalysisResponse:
-    """Analiza una URL y guarda el informe."""
-    report = await service.analyze(request.url)
+    """Analiza una URL (o devuelve el análisis reciente) y guarda el informe."""
+    outcome = await guard.analyze(service, request.url)
+    report = outcome.report
     evolution = await evolution_of(report, repository)
-    await repository.add(report)
-    await session.commit()
-    response.headers["Location"] = f"/api/v1/analisis/{report.id}"
-    return AnalysisResponse.from_report(report, evolution)
+    if outcome.from_cache:
+        response.status_code = 200
+    else:
+        await repository.add(report)
+        await session.commit()
+        guard.remember(outcome)
+        response.headers["Location"] = f"/api/v1/analisis/{report.id}"
+    return AnalysisResponse.from_report(
+        report, evolution, from_cache=outcome.from_cache
+    )
 
 
 @router.get(

@@ -50,3 +50,11 @@ def explain_missing_configuration(error: ValidationError) -> str:
     """Mensaje para quien ejecuta los tests sin haber preparado el entorno."""
     missing = ", ".join(str(item["loc"][0]) for item in error.errors())
     return f"Faltan variables ({missing}) en el entorno o en .env. {START_HINT}"
+
+
+# Límites muy altos y caché apagada: no estorban a los tests que no los prueban.
+RELAXED_LIMITS: dict[str, int] = {
+    "ip_limit_per_minute": 1000,
+    "target_limit_per_hour": 1000,
+    "cache_seconds": 0,
+}

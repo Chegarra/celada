@@ -4,6 +4,8 @@ Los mensajes están pensados para el usuario: explican qué regla falla, pero nu
 repiten la URL recibida ni dan detalles internos.
 """
 
+from typing import Literal
+
 
 class ScannerError(Exception):
     """Base común de los errores del escáner."""
@@ -64,3 +66,28 @@ class AnalysisNotFoundError(ScannerError):
     def __init__(self) -> None:
         """Crea el error con su mensaje fijo."""
         super().__init__("Análisis no encontrado.")
+
+
+_RATE_LIMIT_REASONS = {
+    "client": "Demasiados análisis desde tu conexión.",
+    "target": "Se han hecho demasiados análisis de esta web.",
+}
+
+
+class RateLimitedError(ScannerError):
+    """Se superó un límite de uso. La API la traduce a un `429` con `Retry-After`.
+
+    El mensaje no incluye la IP del cliente ni el dominio, solo cuánto esperar.
+
+    Attributes:
+        scope: Qué límite se superó: `client` (por IP) o `target` (por dominio).
+        retry_after: Segundos que hay que esperar, siempre al menos 1.
+    """
+
+    def __init__(self, scope: Literal["client", "target"], retry_after: int) -> None:
+        """Crea el error con su mensaje fijo según el límite."""
+        reason = _RATE_LIMIT_REASONS[scope]
+        unit = "segundo" if retry_after == 1 else "segundos"
+        super().__init__(f"{reason} Inténtalo de nuevo en {retry_after} {unit}.")
+        self.scope = scope
+        self.retry_after = retry_after

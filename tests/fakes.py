@@ -1,8 +1,11 @@
 """Dobles de prueba compartidos."""
 
+import uuid
 from datetime import UTC, datetime
 
 from app.scanner.fetcher import FetchedResponse, HttpCheck, SiteResponse
+from app.scanner.report import AnalysisReport, Summary
+from app.scanner.scoring import Grade
 from app.scanner.url_guard import ValidatedURL, validate_url
 
 NOW = datetime(2026, 12, 21, 10, 30, tzinfo=UTC)
@@ -40,3 +43,23 @@ class FakeSite:
     async def __call__(self, url: ValidatedURL) -> SiteResponse:
         self.requested.append(url)
         return self.response
+
+
+def make_report(url: str = "https://example.com/") -> AnalysisReport:
+    """Un informe mínimo, para probar lo que solo lo guarda o lo compara."""
+    return AnalysisReport(
+        id=uuid.uuid4(),
+        url=url,
+        final_url=url,
+        redirects=(),
+        date=NOW,
+        requests_made=2,
+        score=100,
+        grade=Grade.A,
+        applied_cap=None,
+        summary=Summary(0, 0, 0),
+        results=(),
+        bonuses=(),
+        limitations=(),
+        headers=(),
+    )

@@ -83,3 +83,53 @@ async def test_a_rejected_analysis_is_logged_without_the_url() -> None:
             "error": "FetchTimeoutError",
         }
     ]
+
+
+async def test_a_client_over_the_limit_gets_a_429_with_retry_after() -> None:
+    async with make_client(errors.RateLimitedError("client", 42)) as client:
+        response = await client.get("/error")
+
+    assert response.status_code == 429
+    assert response.headers["retry-after"] == "42"
+    assert response.headers["content-type"] == "application/problem+json"
+    assert response.json() == {
+        "type": "about:blank",
+        "title": "Demasiadas peticiones",
+        "status": 429,
+        "detail": "Demasiados análisis desde tu conexión. "
+        "Inténtalo de nuevo en 42 segundos.",
+    }
+
+
+async def test_a_domain_over_the_limit_has_its_own_message() -> None:
+    async with make_client(errors.RateLimitedError("target", 1)) as client:
+        response = await client.get("/error")
+
+    assert response.status_code == 429
+    assert response.headers["retry-after"] == "1"
+    assert response.json()["detail"] == (
+        "Se han hecho demasiados análisis de esta web. Inténtalo de nuevo en 1 segundo."
+    )
+
+
+async def test_other_errors_carry_no_retry_after() -> None:
+    async with make_client(errors.FetchTimeoutError()) as client:
+        response = await client.get("/error")
+
+    assert "retry-after" not in response.headers
+
+
+async def test_a_rate_limited_request_is_logged_with_its_scope_only() -> None:
+    with structlog.testing.capture_logs() as logs:
+        async with make_client(errors.RateLimitedError("target", 5)) as client:
+            await client.get("/error")
+
+    assert logs == [
+        {
+            "event": "análisis rechazado",
+            "log_level": "warning",
+            "status": 429,
+            "error": "RateLimitedError",
+            "scope": "target",
+        }
+    ]

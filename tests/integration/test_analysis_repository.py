@@ -117,6 +117,54 @@ async def test_history_lists_one_url_newest_first_up_to_the_limit(
 
 
 @pytest.mark.asyncio
+async def test_the_previous_report_is_the_closest_older_one_of_the_same_url(
+    sessions: AsyncSession,
+) -> None:
+    url = f"https://{new_host()}/"
+    oldest, middle, newest = [
+        await analyze(url, date=NOW + timedelta(days=days)) for days in (0, 2, 5)
+    ]
+    elsewhere = await analyze(f"https://{new_host()}/", date=NOW + timedelta(days=1))
+    await save(sessions, newest, oldest, middle, elsewhere)
+    repository = SqlAnalysisRepository(sessions)
+
+    assert await repository.previous(newest) == middle
+    assert await repository.previous(middle) == oldest
+    assert await repository.previous(oldest) is None
+
+
+@pytest.mark.asyncio
+async def test_the_previous_report_of_one_not_yet_saved_is_the_latest_saved(
+    sessions: AsyncSession,
+) -> None:
+    url = f"https://{new_host()}/"
+    saved = await analyze(url, date=NOW)
+    new = await analyze(url, date=NOW + timedelta(days=1))
+    await save(sessions, saved)
+
+    assert await SqlAnalysisRepository(sessions).previous(new) == saved
+
+
+@pytest.mark.asyncio
+async def test_a_tie_in_the_date_is_broken_by_the_id_like_the_history(
+    sessions: AsyncSession,
+) -> None:
+    url = f"https://{new_host()}/"
+    first, second, third = sorted(
+        [await analyze(url) for _ in range(3)], key=lambda report: report.id
+    )
+    await save(sessions, third, first, second)
+    repository = SqlAnalysisRepository(sessions)
+
+    history = await repository.history(url, 10)
+
+    assert history == (first, second, third)
+    assert await repository.previous(first) == second
+    assert await repository.previous(second) == third
+    assert await repository.previous(third) is None
+
+
+@pytest.mark.asyncio
 async def test_history_of_an_unknown_url_is_empty(sessions: AsyncSession) -> None:
     history = await SqlAnalysisRepository(sessions).history("https://no.example/", 5)
 

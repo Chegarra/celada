@@ -156,7 +156,7 @@ Criterio: `422` significa «me has enviado algo incorrecto» y `403` significa �
 | --- | --- | --- |
 | `POST /api/v1/analisis` | Analiza una URL. Cuerpo: `{ "url": "https://ejemplo.com" }` | `201` con el informe nuevo · `200` con el informe en caché (`"desde_cache": true`) · `422` · `403` · `429` · `502` · `504` |
 | `GET /api/v1/analisis/{id}` | Devuelve un análisis guardado | `200` · `404` |
-| `GET /api/v1/analisis?url=…&limite=10` | Historial de análisis de una URL, del más reciente al más antiguo | `200` |
+| `GET /api/v1/analisis?url=…&limite=10` | Historial de análisis de una URL, del más reciente al más antiguo. Cada elemento es un resumen (`id`, `fecha`, `nota`, `puntuacion`, `url_final`); el detalle se pide por `id`. La URL se normaliza como al analizar (sin *query* ni fragmento) y no se hace ninguna petición a esa web. `limite` va de 1 a 50 | `200` (lista vacía si no hay análisis) · `422` |
 | `GET /api/v1/analisis/{id}/exportar?formato=html\|json` | Descarga el informe como archivo (`Content-Disposition: attachment`) | `200` · `404` · `422` |
 | `GET /api/v1/insignia?url=…` *(si da tiempo)* | SVG con la nota del **último análisis guardado**. Nunca lanza un análisis nuevo | `200` (si no hay análisis, muestra «sin analizar») |
 | `GET /api/v1/salud` | Estado del servicio | `200` `{ "estado": "ok" }` |
@@ -176,7 +176,7 @@ Campos principales (los nombres del JSON van en español porque los ve el usuari
 - `nota` (`A`–`F`), `puntuacion` (0–100)
 - `tope_aplicado`: `null`, o el motivo por el que la nota está limitada (por ejemplo, «Sin HTTPS: nota máxima D»)
 - `resumen`: `correctas`, `mejorables` y `con_fallos` (número de comprobaciones de cada clase; las informativas no cuentan)
-- `evolucion`: `null` si es el primer análisis de esa URL; si no, `nota_anterior`, `puntuacion_anterior`, `fecha_anterior` y `cambios` (comprobaciones que han mejorado o empeorado)
+- `evolucion`: `null` si es el primer análisis de esa URL; si no, `id_anterior`, `nota_anterior`, `puntuacion_anterior`, `fecha_anterior` y `cambios`. Cada cambio es una comprobación que resta distinto número de puntos que antes: `comprobacion`, `tendencia` (`mejora` si resta menos, `empeora` si resta más), `estado_anterior`, `estado`, `puntos_anteriores` y `puntos` (una comprobación que no existía o que ya no existe se compara como 0 puntos y su estado es `null`). Se calcula al leer; el informe guardado no cambia
 - `resultados`: una entrada por comprobación, con:
   - `comprobacion` (por ejemplo, `strict-transport-security`)
   - `estado`: `correcto` · `mejorable` · `falta` · `riesgo` · `informativo`

@@ -24,3 +24,11 @@ class AnalysisRepository(Protocol):
     async def history(self, url: str, limit: int) -> tuple[AnalysisReport, ...]:
         """Informes de una URL, del más reciente al más antiguo."""
         ...
+
+    async def previous(self, report: AnalysisReport) -> AnalysisReport | None:
+        """El análisis anterior de la misma URL, o `None` si es el primero.
+
+        «Anterior» sigue el orden de `history`: el siguiente que aparece después de
+        este informe. El propio informe nunca se devuelve a sí mismo.
+        """
+        ...

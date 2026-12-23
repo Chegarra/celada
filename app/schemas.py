@@ -7,6 +7,7 @@ from uuid import UUID
 from pydantic import BaseModel, ConfigDict, Field
 from pydantic.config import JsonDict
 
+from app.scanner.evolution import Change, Evolution, Trend
 from app.scanner.report import AnalysisReport
 from app.scanner.rules.base import Status
 from app.scanner.scoring import Grade
@@ -101,6 +102,93 @@ class HeaderResponse(_Output):
     value: str = Field(alias="valor", description="Valor de la cabecera.")
 
 
+class ChangeResponse(_Output):
+    """Una comprobación que ha mejorado o empeorado desde el análisis anterior."""
+
+    check: str = Field(alias="comprobacion", description="Identificador.")
+    trend: Trend = Field(
+        alias="tendencia",
+        description="`mejora` si resta menos puntos; si no, `empeora`.",
+    )
+    previous_status: Status | None = Field(
+        alias="estado_anterior",
+        description="Estado anterior, o `null` si la comprobación no existía.",
+    )
+    status: Status | None = Field(
+        description="Estado actual, o `null` si la comprobación ya no existe.",
+        alias="estado",
+    )
+    previous_points: int = Field(
+        alias="puntos_anteriores", description="Puntos restados antes."
+    )
+    points: int = Field(alias="puntos", description="Puntos restados ahora.")
+
+    @classmethod
+    def from_change(cls, change: Change) -> Self:
+        """Convierte un cambio del dominio en su respuesta."""
+        return cls(
+            check=change.check,
+            trend=change.trend,
+            previous_status=change.previous_status,
+            status=change.status,
+            previous_points=change.previous_points,
+            points=change.points,
+        )
+
+
+class EvolutionResponse(_Output):
+    """Qué ha cambiado respecto al análisis anterior de la misma URL."""
+
+    previous_id: UUID = Field(
+        alias="id_anterior", description="Identificador del análisis anterior."
+    )
+    previous_grade: Grade = Field(alias="nota_anterior", description="Nota anterior.")
+    previous_score: int = Field(
+        alias="puntuacion_anterior", description="Puntuación anterior."
+    )
+    previous_date: datetime = Field(
+        alias="fecha_anterior", description="Fecha del análisis anterior, en UTC."
+    )
+    changes: list[ChangeResponse] = Field(
+        alias="cambios", description="Comprobaciones que han mejorado o empeorado."
+    )
+
+    @classmethod
+    def from_evolution(cls, evolution: Evolution) -> Self:
+        """Convierte la evolución del dominio en su respuesta."""
+        return cls(
+            previous_id=evolution.previous_id,
+            previous_grade=evolution.previous_grade,
+            previous_score=evolution.previous_score,
+            previous_date=evolution.previous_date,
+            changes=[ChangeResponse.from_change(c) for c in evolution.changes],
+        )
+
+
+class HistoryItemResponse(_Output):
+    """Un análisis en el historial de una URL. El detalle está en su identificador."""
+
+    id: UUID = Field(description="Identificador del análisis.")
+    date: datetime = Field(alias="fecha", description="Momento del análisis, en UTC.")
+    grade: Grade = Field(alias="nota", description="Nota de la A a la F.")
+    score: int = Field(alias="puntuacion", description="Puntuación de 0 a 100.")
+    final_url: str = Field(
+        alias="url_final",
+        description="URL de la respuesta evaluada, tras redirecciones.",
+    )
+
+    @classmethod
+    def from_report(cls, report: AnalysisReport) -> Self:
+        """Resume un informe para el historial."""
+        return cls(
+            id=report.id,
+            date=report.date,
+            grade=report.grade,
+            score=report.score,
+            final_url=report.final_url,
+        )
+
+
 _EXAMPLE_FIX = 'add_header Permissions-Policy "camera=(), microphone=()" always;'
 _EXAMPLE_REFERENCE = (
     "https://developer.mozilla.org/en-US/docs/Web/HTTP/Reference/Headers/"
@@ -118,6 +206,22 @@ _EXAMPLE_REPORT: JsonDict = {
     "puntuacion": 80,
     "tope_aplicado": None,
     "resumen": {"correctas": 7, "mejorables": 1, "con_fallos": 1},
+    "evolucion": {
+        "id_anterior": "0b9d3c1a-52e4-4f7b-8a16-7c2e4d9f1b33",
+        "nota_anterior": "C",
+        "puntuacion_anterior": 65,
+        "fecha_anterior": "2026-12-14T09:00:00Z",
+        "cambios": [
+            {
+                "comprobacion": "strict-transport-security",
+                "tendencia": "mejora",
+                "estado_anterior": "falta",
+                "estado": "correcto",
+                "puntos_anteriores": 15,
+                "puntos": 0,
+            }
+        ],
+    },
     "resultados": [
         {
             "comprobacion": "permissions-policy",
@@ -168,6 +272,10 @@ class AnalysisResponse(_Output):
         description="Motivo por el que la nota está limitada, o `null`.",
     )
     summary: SummaryResponse = Field(alias="resumen")
+    evolution: EvolutionResponse | None = Field(
+        alias="evolucion",
+        description="Cambios desde el análisis anterior; `null` si es el primero.",
+    )
     results: list[CheckResultResponse] = Field(
         alias="resultados", description="Una entrada por comprobación."
     )
@@ -182,8 +290,15 @@ class AnalysisResponse(_Output):
     )
 
     @classmethod
-    def from_report(cls, report: AnalysisReport) -> Self:
-        """Convierte el informe del dominio en la respuesta de la API."""
+    def from_report(
+        cls, report: AnalysisReport, evolution: Evolution | None = None
+    ) -> Self:
+        """Convierte el informe del dominio en la respuesta de la API.
+
+        Args:
+            report: El informe.
+            evolution: Su comparación con el análisis anterior, si lo hay.
+        """
         return cls(
             id=report.id,
             url=report.url,
@@ -200,6 +315,9 @@ class AnalysisResponse(_Output):
                 improvable=report.summary.improvable,
                 failed=report.summary.failed,
             ),
+            evolution=EvolutionResponse.from_evolution(evolution)
+            if evolution
+            else None,
             results=[
                 CheckResultResponse(
                     check=result.check,

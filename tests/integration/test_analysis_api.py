@@ -15,7 +15,7 @@ from app.main import create_app
 from app.scanner import errors
 from app.scanner.fetcher import SiteResponse
 from app.scanner.url_guard import ValidatedURL
-from tests.fakes import FakeSite
+from tests.fakes import SECURE_HEADERS, FakeSite
 
 pytestmark = [
     pytest.mark.allow_hosts(["127.0.0.1"]),
@@ -25,7 +25,8 @@ pytestmark = [
 
 REPORT_FIELDS = {
     "id", "url", "url_final", "redirecciones", "fecha", "peticiones_realizadas",
-    "desde_cache", "nota", "puntuacion", "tope_aplicado", "resumen", "resultados",
+    "desde_cache", "nota", "puntuacion", "tope_aplicado", "resumen", "evolucion",
+    "resultados",
     "bonus", "limitaciones", "cabeceras",
 }  # fmt: skip
 
@@ -235,3 +236,162 @@ async def test_the_documentation_describes_both_endpoints(api: Api) -> None:
     components = schema["components"]["schemas"]
     assert components["AnalysisRequest"]["examples"]
     assert components["AnalysisResponse"]["examples"]
+
+
+async def analyze_site(
+    api: Api, host: str, headers: tuple[tuple[str, str], ...]
+) -> dict[str, object]:
+    api.site = FakeSite(headers, final=f"https://{host}/")
+    response = await api.analyze(f"https://{host}/")
+    assert response.status_code == 201
+    body: dict[str, object] = response.json()
+    return body
+
+
+async def test_the_first_analysis_of_a_url_has_no_evolution(api: Api) -> None:
+    body = await analyze_site(api, f"{uuid.uuid4().hex}.example.com", SECURE_HEADERS)
+
+    assert body["evolucion"] is None
+
+
+async def test_the_second_analysis_says_what_changed_since_the_first(api: Api) -> None:
+    host = f"{uuid.uuid4().hex}.example.com"
+    first = await analyze_site(api, host, ())
+    second = await analyze_site(api, host, SECURE_HEADERS)
+
+    evolution = second["evolucion"]
+    assert isinstance(evolution, dict)
+    assert set(evolution) == {
+        "id_anterior", "nota_anterior", "puntuacion_anterior", "fecha_anterior",
+        "cambios",
+    }  # fmt: skip
+    assert evolution["id_anterior"] == first["id"]
+    assert evolution["nota_anterior"] == first["nota"] == "F"
+    assert evolution["puntuacion_anterior"] == first["puntuacion"]
+    assert evolution["fecha_anterior"] == first["fecha"]
+    changes = {change["comprobacion"]: change for change in evolution["cambios"]}
+    assert changes["content-security-policy"] == {
+        "comprobacion": "content-security-policy",
+        "tendencia": "mejora",
+        "estado_anterior": "falta",
+        "estado": "correcto",
+        "puntos_anteriores": 25,
+        "puntos": 0,
+    }
+    assert {change["tendencia"] for change in changes.values()} == {"mejora"}
+
+
+async def test_a_worse_analysis_reports_the_regressions(api: Api) -> None:
+    host = f"{uuid.uuid4().hex}.example.com"
+    await analyze_site(api, host, SECURE_HEADERS)
+    second = await analyze_site(api, host, ())
+
+    changes = second["evolucion"]["cambios"]  # type: ignore[index]
+    assert second["nota"] == "F"
+    assert {change["tendencia"] for change in changes} == {"empeora"}
+
+
+async def test_reading_an_analysis_keeps_the_evolution_it_had(api: Api) -> None:
+    host = f"{uuid.uuid4().hex}.example.com"
+    first = await analyze_site(api, host, ())
+    second = await analyze_site(api, host, SECURE_HEADERS)
+    await analyze_site(api, host, ())
+
+    read_first = (await api.client.get(f"/api/v1/analisis/{first['id']}")).json()
+    read_second = (await api.client.get(f"/api/v1/analisis/{second['id']}")).json()
+
+    assert read_first == first
+    assert read_first["evolucion"] is None
+    assert read_second == second
+    assert read_second["evolucion"]["id_anterior"] == first["id"]
+
+
+async def test_the_evolution_does_not_mix_different_urls(api: Api) -> None:
+    await analyze_site(api, f"{uuid.uuid4().hex}.example.com", ())
+
+    body = await analyze_site(api, f"{uuid.uuid4().hex}.example.com", SECURE_HEADERS)
+
+    assert body["evolucion"] is None
+
+
+async def history(api: Api, url: str, **params: int) -> httpx.Response:
+    return await api.client.get("/api/v1/analisis", params={"url": url, **params})
+
+
+async def test_the_history_lists_the_analyses_newest_first(api: Api) -> None:
+    host = f"{uuid.uuid4().hex}.example.com"
+    reports = [await analyze_site(api, host, h) for h in ((), SECURE_HEADERS, ())]
+    await analyze_site(api, f"{uuid.uuid4().hex}.example.com", ())
+
+    response = await history(api, f"https://{host}/")
+
+    assert response.status_code == 200
+    assert response.headers["content-type"] == "application/json"
+    items = response.json()
+    assert [item["id"] for item in items] == [r["id"] for r in reversed(reports)]
+    assert set(items[0]) == {"id", "fecha", "nota", "puntuacion", "url_final"}
+    assert items[1]["nota"] == "A"
+    assert items[0]["url_final"] == f"https://{host}/"
+
+
+async def test_the_history_has_ten_analyses_by_default_and_obeys_the_limit(
+    api: Api,
+) -> None:
+    host = f"{uuid.uuid4().hex}.example.com"
+    for _ in range(11):
+        await analyze_site(api, host, SECURE_HEADERS)
+
+    default = await history(api, f"https://{host}/")
+    limited = await history(api, f"https://{host}/", limite=2)
+    wide = await history(api, f"https://{host}/", limite=50)
+
+    assert [len(r.json()) for r in (default, limited, wide)] == [10, 2, 11]
+    assert limited.json() == default.json()[:2]
+
+
+async def test_the_history_normalises_the_url_like_an_analysis(api: Api) -> None:
+    host = f"{uuid.uuid4().hex}.example.com"
+    report = await analyze_site(api, host, SECURE_HEADERS)
+
+    for variant in (
+        f"https://{host.upper()}/?token=secreto#parte",
+        f"https://{host}:443/",
+        f" https://{host}/ ",
+    ):
+        response = await history(api, variant)
+        assert [item["id"] for item in response.json()] == [report["id"]], variant
+
+
+async def test_the_history_of_an_unknown_url_is_an_empty_list(api: Api) -> None:
+    response = await history(api, f"https://{uuid.uuid4().hex}.example.com/")
+
+    assert response.status_code == 200
+    assert response.json() == []
+
+
+async def test_the_history_never_requests_the_web(api: Api) -> None:
+    await history(api, "https://example.com/")
+    await history(api, "http://127.0.0.1/")
+
+    assert api.site.requested == []
+
+
+@pytest.mark.parametrize(
+    ("params", "detail"),
+    [
+        ({}, "Datos no válidos en: url."),
+        ({"url": "ftp://example.com"}, "Solo se permiten URLs http y https."),
+        ({"url": "https://example.com:8080"}, "Solo se permiten los puertos 80 y 443."),
+        ({"url": "https://example.com", "limite": 0}, "Datos no válidos en: limite."),
+        ({"url": "https://example.com", "limite": 51}, "Datos no válidos en: limite."),
+        ({"url": "https://example.com", "limite": "x"}, "Datos no válidos en: limite."),
+    ],
+)
+async def test_a_bad_history_request_is_a_422(
+    api: Api, params: dict[str, str | int], detail: str
+) -> None:
+    response = await api.client.get("/api/v1/analisis", params=params)
+
+    assert response.status_code == 422
+    assert response.json()["detail"] == detail
+    assert api.site.requested == []

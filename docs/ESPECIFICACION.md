@@ -334,7 +334,7 @@ Cómo se comprueba:
 - Se guarda la URL **sin *query string* ni fragmento**, porque pueden contener tokens o datos personales. El análisis sí se hace con la URL completa. Lo mismo vale para `url_final` y `redirecciones`, y en `cabeceras` las cookies van sin valor.
 - No se guarda la IP de los clientes; el límite por IP se lleva solo en memoria.
 - Los análisis se conservan **90 días** (`RETENCION_DIAS=90`).
-- El **borrado automático** de los análisis caducados es opcional: está activado por defecto y se puede desactivar con `BORRADO_AUTOMATICO=false`.
+- El **borrado automático** de los análisis caducados es opcional: está activado por defecto y se puede desactivar con `BORRADO_AUTOMATICO=false`. Con él activado, la aplicación borra los caducados al arrancar y después cada hora, así que un análisis caducado puede seguir siendo legible hasta la siguiente pasada. Desactivado, los análisis se conservan hasta que se borren a mano.
 - La página web lo explica en una línea junto al pie.
 
 ### 6.9 Cadena de suministro

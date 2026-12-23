@@ -5,7 +5,6 @@ devuelve direcciones locales, así no hace falta debilitar `url_guard`.
 """
 
 import asyncio
-import contextlib
 import ipaddress
 import socket
 import ssl
@@ -23,7 +22,7 @@ from app.scanner.errors import (
 )
 from app.scanner.fetcher import FetchedResponse, fetch_headers
 from app.scanner.url_guard import IPAddress, ValidatedURL
-from tests.integration.tls import CertificateAuthority, serve
+from tests.integration.tls import CertificateAuthority, closed_port, serve
 
 pytestmark = [
     pytest.mark.asyncio,
@@ -32,22 +31,6 @@ pytestmark = [
 
 DOMAIN = "ejemplo.test"
 OK = b"HTTP/1.1 200 OK\r\nContent-Length: 0\r\n\r\n"
-
-
-@pytest.fixture(scope="module")
-def authority(tmp_path_factory: pytest.TempPathFactory) -> CertificateAuthority:
-    return CertificateAuthority.create(tmp_path_factory.mktemp("ca"))
-
-
-@pytest.fixture(scope="module")
-def certificate(authority: CertificateAuthority) -> tuple[Path, Path]:
-    return authority.issue(DOMAIN)
-
-
-@pytest.fixture(scope="module")
-def trusted(authority: CertificateAuthority) -> ssl.SSLContext:
-    """Contexto TLS que solo confía en la CA de prueba."""
-    return ssl.create_default_context(cafile=str(authority.certificate))
 
 
 def target(
@@ -380,13 +363,6 @@ async def test_total_timeout_includes_the_resolution(
     async with asyncio.timeout(2):
         with pytest.raises(FetchTimeoutError):
             await fetch_headers(target(80), resolve=never)
-
-
-def closed_port() -> int:
-    """Puerto de `127.0.0.1` en el que no escucha nadie."""
-    with contextlib.closing(socket.socket()) as probe:
-        probe.bind(("127.0.0.1", 0))
-        return int(probe.getsockname()[1])
 
 
 async def test_refused_connection_raises_a_fixed_error() -> None:

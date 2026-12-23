@@ -7,6 +7,7 @@ en una carpeta temporal: nada de claves ni certificados en el repositorio.
 import asyncio
 import contextlib
 import shutil
+import socket
 import ssl
 import subprocess
 from collections.abc import AsyncIterator, Awaitable, Callable
@@ -17,6 +18,16 @@ from pathlib import Path
 import pytest
 
 OPENSSL = shutil.which("openssl")
+
+# Dominio que los tests tratan como público; el resolutor falso lo lleva a 127.0.0.1.
+PUBLIC_DOMAIN = "ejemplo.test"
+
+
+def closed_port() -> int:
+    """Puerto de `127.0.0.1` en el que no escucha nadie."""
+    with contextlib.closing(socket.socket()) as probe:
+        probe.bind(("127.0.0.1", 0))
+        return int(probe.getsockname()[1])
 
 
 def run_openssl(*args: str | Path) -> None:

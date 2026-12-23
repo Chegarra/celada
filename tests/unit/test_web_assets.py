@@ -403,3 +403,10 @@ def test_a_long_fix_scrolls_instead_of_breaking_the_layout(css: str) -> None:
 
     assert block
     assert "overflow-x: auto" in block.group(1)
+
+
+def test_a_long_line_inside_a_card_cannot_widen_the_list(css: str) -> None:
+    block = re.search(r"\.tarjetas\s*\{([^}]*)\}", css)
+
+    assert block
+    assert "grid-template-columns: minmax(0, 1fr)" in block.group(1)

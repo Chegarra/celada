@@ -21,7 +21,7 @@ concurrency:
 
 env:
   # La misma versión de uv que el Dockerfile y que se usa en el PC.
-  UV_VERSION: "0.13.16"
+  UV_VERSION: "0.14.0"
 
 jobs:
   calidad:
